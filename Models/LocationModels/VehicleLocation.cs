@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Volvo.EX30.MCP.Models.LocationModels;
+namespace Volvo.MCP.Models.LocationModels;
 
 /// <summary>The vehicle's last known location, flattened from the API's GeoJSON response.</summary>
 public sealed record VehicleLocation(

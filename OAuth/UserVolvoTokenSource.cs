@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
-using Volvo.EX30.MCP.Authentication;
+using Volvo.MCP.Authentication;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>
 /// Supplies the Volvo ID access token of the signed-in user, refreshing it with their stored refresh token.

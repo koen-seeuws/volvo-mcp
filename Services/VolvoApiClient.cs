@@ -4,9 +4,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 /// <summary>
 /// Base class for the Volvo API services: sends requests through a named <see cref="HttpClient"/>

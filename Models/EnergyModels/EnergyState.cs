@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.EnergyModels;
+namespace Volvo.MCP.Models.EnergyModels;
 
 /// <summary>Response of <c>GET /energy/v2/vehicles/{vin}/state</c>: the vehicle's latest energy state.</summary>
 /// <param name="BatteryChargeLevel">Battery state of charge, in percent.</param>

@@ -10,16 +10,17 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.OAuth;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.OAuth;
 
-namespace Volvo.EX30.MCP.Hosting;
+namespace Volvo.MCP.Hosting;
 
 /// <summary>
 /// The hosted server: MCP over Streamable HTTP at <c>/mcp</c>, where every user signs in with their own Volvo ID.
@@ -32,28 +33,22 @@ internal static class HttpServer
     /// <summary>Creates the builder with every service registered; tests adjust it before building.</summary>
     public static WebApplicationBuilder CreateBuilder(string[] args)
     {
-        var builder = WebApplication.CreateBuilder(args);
+        // appsettings.json sits next to the executable, wherever the server is started from.
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
         var services = builder.Services;
 
         services.AddVolvoApis(builder.Configuration);
 
-        // Every user signs in themselves: the single-user settings must not leak into their requests.
-        services.PostConfigure<VolvoOptions>(volvo =>
-        {
-            volvo.AccessToken = null;
-            volvo.RefreshToken = null;
-            volvo.Vin = null;
-            volvo.WallboxId = null;
-        });
-
         services
-            .AddOptions<VolvoServerOptions>()
-            .Bind(builder.Configuration.GetSection(VolvoServerOptions.SectionName))
-            .PostConfigure(VolvoServerOptions.ApplyEnvironmentVariables)
-            .Validate<IOptions<VolvoOptions>>(
-                (server, volvo) => !VolvoServerOptions.Validate(server, volvo.Value).Any(),
-                "The http server is not fully configured.")
+            .AddOptions<VolvoHttpOptions>()
+            .Bind(builder.Configuration.GetSection(VolvoHttpOptions.SectionName))
+            .PostConfigure(VolvoHttpOptions.ApplyDefaults)
             .ValidateOnStart();
+        services.AddSingleton<IValidateOptions<VolvoHttpOptions>, ServerOptionsValidator>();
         services.AddSingleton<IStartupFilter, ConfigurationReport>();
 
         // Who is calling: the user behind the MCP access token, and their Volvo ID token.
@@ -68,8 +63,8 @@ internal static class HttpServer
         services.AddSingleton<IVolvoTokenSource>(provider => provider.GetRequiredService<UserVolvoTokenSource>());
 
         // Data protection encrypts the stored Volvo refresh tokens and the sign-in state; keep its keys with the database.
-        services.AddDataProtection().SetApplicationName("Volvo.EX30.MCP");
-        services.AddOptions<KeyManagementOptions>().Configure<IOptions<VolvoServerOptions>>((keys, server) =>
+        services.AddDataProtection().SetApplicationName("Volvo.MCP");
+        services.AddOptions<KeyManagementOptions>().Configure<IOptions<VolvoHttpOptions>>((keys, server) =>
             keys.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(Path.Combine(server.Value.DataPath!, "keys")), NullLoggerFactory.Instance));
 
         services.AddAntiforgery(options =>
@@ -77,7 +72,7 @@ internal static class HttpServer
             options.Cookie.Name = "volvo_mcp_antiforgery";
             options.FormFieldName = "antiforgery";
         });
-        services.AddOptions<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>().Configure<IOptions<VolvoServerOptions>>((antiforgery, server) =>
+        services.AddOptions<Microsoft.AspNetCore.Antiforgery.AntiforgeryOptions>().Configure<IOptions<VolvoHttpOptions>>((antiforgery, server) =>
             antiforgery.Cookie.SecurePolicy = server.Value.UsesHttps
                 ? Microsoft.AspNetCore.Http.CookieSecurePolicy.Always
                 : Microsoft.AspNetCore.Http.CookieSecurePolicy.SameAsRequest);
@@ -91,13 +86,13 @@ internal static class HttpServer
             .AddScheme<AuthenticationSchemeOptions, McpTokenAuthenticationHandler>(McpTokenAuthenticationHandler.SchemeName, null)
             .AddMcp();
         services.AddOptions<McpAuthenticationOptions>(McpAuthenticationDefaults.AuthenticationScheme)
-            .Configure<IOptions<VolvoServerOptions>>((mcp, server) => mcp.ResourceMetadata = new ProtectedResourceMetadata
+            .Configure<IOptions<VolvoHttpOptions>>((mcp, server) => mcp.ResourceMetadata = new ProtectedResourceMetadata
             {
                 Resource = server.Value.ResourceUrl,
                 AuthorizationServers = [server.Value.Issuer],
                 ScopesSupported = [OAuthEndpoints.DefaultScope],
                 BearerMethodsSupported = ["header"],
-                ResourceName = "Volvo EX30 MCP",
+                ResourceName = "Volvo MCP",
             });
         services.AddAuthorization();
 
@@ -107,7 +102,7 @@ internal static class HttpServer
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.AddPolicy(McpRateLimitPolicy, context =>
             {
-                var perMinute = context.RequestServices.GetRequiredService<IOptions<VolvoServerOptions>>().Value.RequestsPerMinute;
+                var perMinute = context.RequestServices.GetRequiredService<IOptions<VolvoHttpOptions>>().Value.RequestsPerMinute;
                 var user = context.User.FindFirst(McpTokenAuthenticationHandler.UserIdClaim)?.Value ?? "anonymous";
                 return RateLimitPartition.GetFixedWindowLimiter(user, _ => new FixedWindowRateLimiterOptions
                 {
@@ -149,25 +144,43 @@ internal static class HttpServer
         return app;
     }
 
+    /// <summary>Stops the server at startup, naming every setting that is missing or wrong.</summary>
+    private sealed class ServerOptionsValidator(IOptions<VolvoOptions> volvo, IHostEnvironment environment) : IValidateOptions<VolvoHttpOptions>
+    {
+        public ValidateOptionsResult Validate(string? name, VolvoHttpOptions options)
+        {
+            var problems = VolvoHttpOptions.Validate(options, volvo.Value).ToList();
+            return problems.Count == 0
+                ? ValidateOptionsResult.Success
+                : ValidateOptionsResult.Fail([Summary(), .. problems]);
+        }
+
+        private string Summary() => environment.IsDevelopment()
+            ? "The http server is not fully configured (see appsettings.json and your user secrets)."
+            : $"The http server is not fully configured (see appsettings.json). The environment is {environment.EnvironmentName}: " +
+              "user secrets and appsettings.Development.json are only read when DOTNET_ENVIRONMENT is Development.";
+    }
+
     /// <summary>Logs, at startup, what is missing from the configuration and who may sign in.</summary>
     private sealed class ConfigurationReport(
-        IOptions<VolvoOptions> volvo, IOptionsMonitor<VolvoServerOptions> server, IConfiguration configuration,
+        IOptions<VolvoOptions> volvo, IOptionsMonitor<VolvoHttpOptions> server, IConfiguration configuration,
         ILogger<ConfigurationReport> logger) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
         {
             var settings = server.CurrentValue;
-            foreach (var problem in VolvoServerOptions.Validate(settings, volvo.Value))
+            foreach (var problem in VolvoHttpOptions.Validate(settings, volvo.Value))
                 logger.LogCritical("{Problem}", problem);
 
             if (settings.AllowAllUsers)
-                logger.LogWarning("VOLVO_ALLOW_ALL_USERS is set: every Volvo ID user can sign in and use your API key.");
+                logger.LogWarning("Volvo:Http:AllowAllUsers is set: every Volvo ID user can sign in and use your API key.");
             else if (settings.AllowedUsers.Count == 0)
-                logger.LogWarning("No Volvo ID user is allowed to sign in. Sign in once, then add the user id shown to VOLVO_ALLOWED_USERS.");
+                logger.LogWarning("No Volvo ID user is allowed to sign in. Sign in once, then add the user id shown to Volvo:Http:AllowedUsers.");
 
-            string[] ignored = ["VIN", "WALLBOX_ID", "ACCESS_TOKEN", "REFRESH_TOKEN"];
-            foreach (var name in ignored.Where(n => !string.IsNullOrEmpty(configuration[$"VOLVO_{n}"])))
-                logger.LogWarning("VOLVO_{Name} is ignored by the http server: every user signs in with their own Volvo ID.", name);
+            // Every user signs in themselves: the single-user settings are never bound here.
+            if (configuration.GetSection(VolvoStdioOptions.SectionName).AsEnumerable().Any(s => !string.IsNullOrWhiteSpace(s.Value)))
+                logger.LogWarning("{Section} is ignored by the http server: every user signs in with their own Volvo ID.", VolvoStdioOptions.SectionName);
+            MovedSettings.Report(configuration, logger);
 
             logger.LogInformation("MCP endpoint: {ResourceUrl}. Register {CallbackUrl} as a redirect URI of your Volvo application.",
                 settings.ResourceUrl, settings.VolvoCallbackUrl);

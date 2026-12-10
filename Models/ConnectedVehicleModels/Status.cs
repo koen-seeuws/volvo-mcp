@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.ConnectedVehicleModels;
+namespace Volvo.MCP.Models.ConnectedVehicleModels;
 
 /// <summary>Door, hood, tailgate, tank lid and central lock status. Doors are UNSPECIFIED, OPEN, CLOSED or AJAR; the lock is UNSPECIFIED, UNLOCKED or LOCKED.</summary>
 public sealed record Doors(

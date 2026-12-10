@@ -9,10 +9,10 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>
 /// The OAuth 2.1 authorization server MCP clients sign in with. It brokers the sign-in to Volvo ID:
@@ -58,7 +58,7 @@ internal static class OAuthEndpoints
 
     // Metadata (RFC 8414)
 
-    private static IResult Metadata(IOptions<VolvoServerOptions> options)
+    private static IResult Metadata(IOptions<VolvoHttpOptions> options)
     {
         var issuer = options.Value.Issuer;
         return Results.Json(new Dictionary<string, object>
@@ -151,6 +151,25 @@ internal static class OAuthEndpoints
         };
     }
 
+    /// <summary>
+    /// Whether a requested redirect URI is the registered one. They must match exactly, except for the port of an
+    /// http loopback URI: native apps such as MCP clients listen on whatever port is free at the time of each sign-in
+    /// (RFC 8252, section 7.3).
+    /// </summary>
+    internal static bool IsSameRedirectUri(string registered, string requested)
+    {
+        if (string.Equals(registered, requested, StringComparison.Ordinal))
+            return true;
+        if (!Uri.TryCreate(registered, UriKind.Absolute, out var a) || !Uri.TryCreate(requested, UriKind.Absolute, out var b))
+            return false;
+        if (a.Scheme != "http" || b.Scheme != "http" || !a.IsLoopback || !b.IsLoopback)
+            return false;
+
+        // Everything but the port, exactly as the client sent it.
+        static string WithoutPort(Uri uri) => uri.GetComponents(UriComponents.Scheme | UriComponents.Host | UriComponents.PathAndQuery, UriFormat.UriEscaped);
+        return string.Equals(WithoutPort(a), WithoutPort(b), StringComparison.Ordinal);
+    }
+
     private static bool OnlyContains(JsonElement root, string property, params string[] allowed) =>
         !root.TryGetProperty(property, out var values) ||
         (values.ValueKind == JsonValueKind.Array &&
@@ -163,7 +182,7 @@ internal static class OAuthEndpoints
 
     private static async Task<IResult> AuthorizeAsync(
         HttpContext context, OAuthStore store, IAntiforgery antiforgery, IDataProtectionProvider dataProtection,
-        IOptions<VolvoServerOptions> options)
+        IOptions<VolvoHttpOptions> options)
     {
         var query = context.Request.Query;
         var server = options.Value;
@@ -176,7 +195,7 @@ internal static class OAuthEndpoints
         string? redirectUri = query["redirect_uri"];
         if (string.IsNullOrEmpty(redirectUri) && client.RedirectUris.Count == 1)
             redirectUri = client.RedirectUris[0];
-        if (redirectUri is null || !client.RedirectUris.Contains(redirectUri, StringComparer.Ordinal))
+        if (redirectUri is null || !client.RedirectUris.Any(registered => IsSameRedirectUri(registered, redirectUri)))
             return HtmlPages.Error("Unknown redirect URI", "The client asked to be sent to an address it did not register.");
 
         string? state = query["state"];
@@ -199,7 +218,7 @@ internal static class OAuthEndpoints
 
     private static async Task<IResult> ConsentAsync(
         HttpContext context, IAntiforgery antiforgery, IDataProtectionProvider dataProtection,
-        IOptions<VolvoServerOptions> serverOptions, IOptions<VolvoOptions> volvoOptions)
+        IOptions<VolvoHttpOptions> serverOptions, IOptions<VolvoOptions> volvoOptions)
     {
         if (!context.Request.HasFormContentType)
             return HtmlPages.Error("Invalid request", "The consent form was not submitted correctly.");
@@ -245,12 +264,12 @@ internal static class OAuthEndpoints
             IsEssential = true,
         });
 
-        return Results.Redirect(QueryHelpers.AddQueryString(volvo.AuthorizationEndpoint, new Dictionary<string, string?>
+        return Results.Redirect(QueryHelpers.AddQueryString(server.AuthorizationEndpoint, new Dictionary<string, string?>
         {
             ["response_type"] = "code",
             ["client_id"] = volvo.ClientId,
             ["redirect_uri"] = server.VolvoCallbackUrl,
-            ["scope"] = volvo.Scopes,
+            ["scope"] = server.Scopes,
             ["state"] = state,
             ["code_challenge"] = CodeChallenge(signIn.CodeVerifier),
             ["code_challenge_method"] = "S256",
@@ -260,7 +279,7 @@ internal static class OAuthEndpoints
     // Volvo ID callback
 
     private static async Task<IResult> VolvoCallbackAsync(
-        HttpContext context, IDataProtectionProvider dataProtection, IOptions<VolvoServerOptions> serverOptions,
+        HttpContext context, IDataProtectionProvider dataProtection, IOptions<VolvoHttpOptions> serverOptions,
         VolvoIdClient volvoId, VolvoUserStore users, UserVolvoTokenSource tokenSource, UserAccessPolicy policy,
         OAuthStore store, ILoggerFactory loggers)
     {
@@ -338,7 +357,7 @@ internal static class OAuthEndpoints
 
     // Token endpoint
 
-    private static async Task<IResult> TokenAsync(HttpContext context, OAuthStore store, IOptions<VolvoServerOptions> options)
+    private static async Task<IResult> TokenAsync(HttpContext context, OAuthStore store, IOptions<VolvoHttpOptions> options)
     {
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers.Pragma = "no-cache";
@@ -401,7 +420,7 @@ internal static class OAuthEndpoints
 
     // Helpers
 
-    private static IResult ErrorRedirect(string redirectUri, string? state, VolvoServerOptions server, string error, string description) =>
+    private static IResult ErrorRedirect(string redirectUri, string? state, VolvoHttpOptions server, string error, string description) =>
         Results.Redirect(QueryHelpers.AddQueryString(redirectUri, Without(new Dictionary<string, string?>
         {
             ["error"] = error,
@@ -413,7 +432,7 @@ internal static class OAuthEndpoints
     private static Dictionary<string, string?> Without(Dictionary<string, string?> values) =>
         values.Where(v => v.Value is not null).ToDictionary();
 
-    private static bool IsThisResource(string? resource, VolvoServerOptions server) =>
+    private static bool IsThisResource(string? resource, VolvoHttpOptions server) =>
         string.IsNullOrEmpty(resource) || string.Equals(resource.TrimEnd('/'), server.ResourceUrl, StringComparison.OrdinalIgnoreCase);
 
     private static string NormalizeScope(string? scope) => string.IsNullOrWhiteSpace(scope) ? DefaultScope : scope.Trim();
@@ -442,8 +461,8 @@ internal static class OAuthEndpoints
     }
 
     private static ITimeLimitedDataProtector ConsentProtector(IDataProtectionProvider provider) =>
-        provider.CreateProtector("Volvo.EX30.MCP.Consent").ToTimeLimitedDataProtector();
+        provider.CreateProtector("Volvo.MCP.Consent").ToTimeLimitedDataProtector();
 
     private static ITimeLimitedDataProtector SignInProtector(IDataProtectionProvider provider) =>
-        provider.CreateProtector("Volvo.EX30.MCP.VolvoSignIn").ToTimeLimitedDataProtector();
+        provider.CreateProtector("Volvo.MCP.VolvoSignIn").ToTimeLimitedDataProtector();
 }

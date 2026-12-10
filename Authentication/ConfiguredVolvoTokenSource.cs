@@ -3,9 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.Authentication;
+namespace Volvo.MCP.Authentication;
 
 /// <summary>
 /// Provides Volvo ID access tokens: the configured access token, refreshed with the
@@ -13,7 +13,7 @@ namespace Volvo.EX30.MCP.Authentication;
 /// </summary>
 /// <remarks>
 /// Volvo ID rotates refresh tokens: each refresh returns a new refresh token and invalidates the old one.
-/// The latest refresh token is therefore kept in <see cref="VolvoOptions.TokenCachePath"/>, so a restart
+/// The latest refresh token is therefore kept in <see cref="VolvoStdioOptions.TokenCachePath"/>, so a restart
 /// does not fall back to a configured refresh token that is no longer valid.
 /// </remarks>
 internal sealed class ConfiguredVolvoTokenSource : IVolvoTokenSource
@@ -21,7 +21,8 @@ internal sealed class ConfiguredVolvoTokenSource : IVolvoTokenSource
     private static readonly TimeSpan ExpiryMargin = TimeSpan.FromSeconds(60);
 
     private readonly VolvoIdClient _volvoId;
-    private readonly VolvoOptions _options;
+    private readonly VolvoStdioOptions _options;
+    private readonly bool _canRefresh;
     private readonly ILogger<ConfiguredVolvoTokenSource> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _lock = new(1, 1);
@@ -33,7 +34,8 @@ internal sealed class ConfiguredVolvoTokenSource : IVolvoTokenSource
 
     public ConfiguredVolvoTokenSource(
         VolvoIdClient volvoId,
-        IOptions<VolvoOptions> options,
+        IOptions<VolvoOptions> volvo,
+        IOptions<VolvoStdioOptions> options,
         ILogger<ConfiguredVolvoTokenSource> logger,
         TimeProvider? timeProvider = null)
     {
@@ -43,12 +45,13 @@ internal sealed class ConfiguredVolvoTokenSource : IVolvoTokenSource
         _timeProvider = timeProvider ?? TimeProvider.System;
         _accessToken = string.IsNullOrWhiteSpace(_options.AccessToken) ? null : _options.AccessToken;
         _refreshToken = _options.RefreshToken;
+        _canRefresh = volvo.Value.HasClientCredentials && !string.IsNullOrWhiteSpace(_options.RefreshToken);
 
         // A configured access token without refresh settings is used as-is; one with refresh
         // settings is used until the API rejects it, after which it is refreshed.
     }
 
-    private bool CanRefresh => _options.CanRefresh;
+    private bool CanRefresh => _canRefresh;
 
     /// <inheritdoc />
     public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
@@ -65,8 +68,8 @@ internal sealed class ConfiguredVolvoTokenSource : IVolvoTokenSource
             if (!CanRefresh)
             {
                 throw new VolvoAuthenticationException(_accessToken is null
-                    ? "No Volvo access token is configured. Set VOLVO_ACCESS_TOKEN, or VOLVO_CLIENT_ID, VOLVO_CLIENT_SECRET and VOLVO_REFRESH_TOKEN."
-                    : "The Volvo access token has expired and cannot be refreshed. Set VOLVO_CLIENT_ID, VOLVO_CLIENT_SECRET and VOLVO_REFRESH_TOKEN, or provide a new VOLVO_ACCESS_TOKEN.");
+                    ? "No Volvo access token is configured. Set Volvo:Stdio:AccessToken, or Volvo:ClientId, Volvo:ClientSecret and Volvo:Stdio:RefreshToken, in appsettings.json."
+                    : "The Volvo access token has expired and cannot be refreshed. Set Volvo:ClientId, Volvo:ClientSecret and Volvo:Stdio:RefreshToken, or provide a new Volvo:Stdio:AccessToken.");
             }
 
             await RefreshAsync(cancellationToken).ConfigureAwait(false);
@@ -117,7 +120,7 @@ internal sealed class ConfiguredVolvoTokenSource : IVolvoTokenSource
         {
             throw new VolvoAuthenticationException(
                 $"Refreshing the Volvo access token failed ({ex.StatusCode} {ex.ReasonPhrase}). " +
-                "The refresh token may have expired: sign in again and update VOLVO_REFRESH_TOKEN.");
+                "The refresh token may have expired: sign in again and update Volvo:Stdio:RefreshToken.");
         }
 
         _accessToken = token.AccessToken;

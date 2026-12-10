@@ -1,19 +1,20 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Models.ConnectedVehicleModels;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Models.ConnectedVehicleModels;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 /// <summary>
-/// Decides which vehicle a tool call is about when no VIN is passed: the configured <c>VOLVO_VIN</c>
+/// Decides which vehicle a tool call is about when no VIN is passed: the configured <c>Volvo:Stdio:Vin</c>
 /// (stdio only), or else the only vehicle connected to the user's Volvo ID.
 /// </summary>
 internal sealed class DefaultVehicleResolver(
     IHttpClientFactory httpClientFactory,
     IOptions<VolvoOptions> options,
+    IOptions<VolvoStdioOptions> stdio,
     IVolvoUserContext user,
     IMemoryCache cache)
     : VolvoApiClient(httpClientFactory, VolvoApi.ConnectedVehicle, options)
@@ -25,7 +26,7 @@ internal sealed class DefaultVehicleResolver(
     {
         if (!string.IsNullOrWhiteSpace(vin))
             return vin.Trim();
-        if (!string.IsNullOrWhiteSpace(Options.Vin) && Options.Vin is var configured)
+        if (!string.IsNullOrWhiteSpace(stdio.Value.Vin) && stdio.Value.Vin is var configured)
             return configured.Trim();
 
         var key = $"default-vin:{user.UserId}";

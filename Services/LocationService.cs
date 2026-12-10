@@ -2,10 +2,10 @@ using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Models.LocationModels;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Models.LocationModels;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 /// <summary>
 /// Client for the <a href="https://developer.volvocars.com/apis/location/v1/overview/">Location API v1</a>.

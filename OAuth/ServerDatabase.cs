@@ -2,9 +2,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>
 /// The http server's SQLite database: registered MCP clients, authorization codes, issued tokens and
@@ -46,7 +46,7 @@ internal sealed class ServerDatabase
     private readonly string _connectionString;
     private readonly Lazy<bool> _created;
 
-    public ServerDatabase(IOptions<VolvoServerOptions> options)
+    public ServerDatabase(IOptions<VolvoHttpOptions> options)
     {
         var path = options.Value.DatabasePath;
         _connectionString = new SqliteConnectionStringBuilder { DataSource = path, Pooling = true }.ToString();

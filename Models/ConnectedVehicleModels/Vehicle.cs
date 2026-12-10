@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.ConnectedVehicleModels;
+namespace Volvo.MCP.Models.ConnectedVehicleModels;
 
 /// <summary>A vehicle connected to the user's Volvo ID.</summary>
 public sealed record VehicleVin(string Vin);

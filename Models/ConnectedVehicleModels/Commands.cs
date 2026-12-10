@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.ConnectedVehicleModels;
+namespace Volvo.MCP.Models.ConnectedVehicleModels;
 
 /// <summary>A command the vehicle supports, e.g. LOCK, UNLOCK or CLIMATIZATION_START.</summary>
 public sealed record AvailableCommand(string Command, string? Href);

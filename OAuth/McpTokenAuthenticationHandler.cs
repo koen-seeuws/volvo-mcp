@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>Authenticates MCP requests with the access tokens this server issued.</summary>
 /// <remarks>Challenges are left to the MCP SDK's scheme, which points clients to the protected resource metadata.</remarks>

@@ -1,8 +1,8 @@
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>A client registered through dynamic client registration. All clients are public (PKCE, no secret).</summary>
 internal sealed record OAuthClient(string ClientId, string? ClientName, IReadOnlyList<string> RedirectUris);
@@ -17,7 +17,7 @@ internal sealed record TokenOwner(string ClientId, string UserId, string? Scope,
 internal sealed record IssuedTokens(string AccessToken, string RefreshToken, int ExpiresIn, string? Scope);
 
 /// <summary>Stores registered clients, authorization codes and the tokens issued to MCP clients.</summary>
-internal sealed class OAuthStore(ServerDatabase database, IOptions<VolvoServerOptions> options, TimeProvider time)
+internal sealed class OAuthStore(ServerDatabase database, IOptions<VolvoHttpOptions> options, TimeProvider time)
 {
     private static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(5);
     private const string Access = "access";

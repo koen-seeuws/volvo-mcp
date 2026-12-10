@@ -1,11 +1,11 @@
 using Microsoft.AspNetCore.DataProtection;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>Keeps the Volvo ID refresh token of every user who signed in, encrypted with ASP.NET Core data protection.</summary>
 internal sealed class VolvoUserStore(ServerDatabase database, IDataProtectionProvider dataProtection, TimeProvider time)
 {
-    private readonly IDataProtector _protector = dataProtection.CreateProtector("Volvo.EX30.MCP.VolvoRefreshToken");
+    private readonly IDataProtector _protector = dataProtection.CreateProtector("Volvo.MCP.VolvoRefreshToken");
 
     /// <summary>Saves a user's refresh token, keeping their email when <paramref name="email"/> is <see langword="null"/>.</summary>
     public async Task SaveAsync(string userId, string? email, string refreshToken, CancellationToken cancellationToken)

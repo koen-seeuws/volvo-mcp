@@ -3,16 +3,16 @@ using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.Tests;
+namespace Volvo.MCP.Tests;
 
 public sealed class ConfiguredVolvoTokenSourceTests : IDisposable
 {
     private const string TokenEndpoint = "https://auth.example.test/token";
 
-    private readonly string _cacheDirectory = Path.Combine(Path.GetTempPath(), "volvo-ex30-mcp-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _cacheDirectory = Path.Combine(Path.GetTempPath(), "volvo-mcp-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
     private int _issued;
 
@@ -27,7 +27,7 @@ public sealed class ConfiguredVolvoTokenSourceTests : IDisposable
     [Fact]
     public async Task Returns_the_configured_access_token_without_refreshing()
     {
-        var (source, handler) = Create(new VolvoOptions { AccessToken = "configured" });
+        var (source, handler) = Create(new VolvoStdioOptions { AccessToken = "configured" });
 
         Assert.Equal("configured", await source.GetAccessTokenAsync());
         Assert.Empty(handler.Requests);
@@ -36,10 +36,10 @@ public sealed class ConfiguredVolvoTokenSourceTests : IDisposable
     [Fact]
     public async Task Throws_when_no_token_or_refresh_settings_are_configured()
     {
-        var (source, _) = Create(new VolvoOptions());
+        var (source, _) = Create(new VolvoStdioOptions());
 
         var ex = await Assert.ThrowsAsync<VolvoAuthenticationException>(() => source.GetAccessTokenAsync());
-        Assert.Contains("VOLVO_ACCESS_TOKEN", ex.Message);
+        Assert.Contains("Volvo:Stdio:AccessToken", ex.Message);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class ConfiguredVolvoTokenSourceTests : IDisposable
     [Fact]
     public async Task Invalidate_without_refresh_settings_reports_that_retrying_is_pointless()
     {
-        var (source, _) = Create(new VolvoOptions { AccessToken = "configured" });
+        var (source, _) = Create(new VolvoStdioOptions { AccessToken = "configured" });
 
         Assert.False(source.Invalidate("configured"));
         Assert.Equal("configured", await source.GetAccessTokenAsync());
@@ -145,16 +145,21 @@ public sealed class ConfiguredVolvoTokenSourceTests : IDisposable
         Assert.Contains("400", ex.Message);
     }
 
-    private static VolvoOptions RefreshOptions(string? cachePath = null) => new()
+    // The application's client credentials, which the refresh tests need.
+    private static readonly VolvoOptions Volvo = new()
     {
         ClientId = "client",
         ClientSecret = "secret",
-        RefreshToken = "seed",
         TokenEndpoint = TokenEndpoint,
+    };
+
+    private static VolvoStdioOptions RefreshOptions(string? cachePath = null) => new()
+    {
+        RefreshToken = "seed",
         TokenCachePath = cachePath,
     };
 
-    private (ConfiguredVolvoTokenSource Source, StubHttpMessageHandler Handler) Create(VolvoOptions options)
+    private (ConfiguredVolvoTokenSource Source, StubHttpMessageHandler Handler) Create(VolvoStdioOptions options)
     {
         // Each refresh issues the next access token and rotates the refresh token.
         var handler = new StubHttpMessageHandler(_ =>
@@ -165,7 +170,7 @@ public sealed class ConfiguredVolvoTokenSourceTests : IDisposable
         return (Create(options, handler), handler);
     }
 
-    private ConfiguredVolvoTokenSource Create(VolvoOptions options, StubHttpMessageHandler handler) =>
-        new(new VolvoIdClient(new StubHttpClientFactory(handler), Options.Create(options), NullLogger<VolvoIdClient>.Instance),
-            Options.Create(options), NullLogger<ConfiguredVolvoTokenSource>.Instance, _time);
+    private ConfiguredVolvoTokenSource Create(VolvoStdioOptions options, StubHttpMessageHandler handler) =>
+        new(new VolvoIdClient(new StubHttpClientFactory(handler), Options.Create(Volvo), NullLogger<VolvoIdClient>.Instance),
+            Options.Create(Volvo), Options.Create(options), NullLogger<ConfiguredVolvoTokenSource>.Instance, _time);
 }

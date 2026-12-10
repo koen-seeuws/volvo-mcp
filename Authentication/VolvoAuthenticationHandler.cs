@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.Authentication;
+namespace Volvo.MCP.Authentication;
 
 /// <summary>
 /// Adds the headers every Volvo API requires (<c>vcc-api-key</c>, a bearer access token and
@@ -19,7 +19,7 @@ internal sealed class VolvoAuthenticationHandler(
     {
         var apiKey = options.Value.ApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
-            throw new VolvoAuthenticationException("No Volvo API key is configured. Set VOLVO_API_KEY to your application's VCC API key.");
+            throw new VolvoAuthenticationException("No Volvo API key is configured. Set Volvo:ApiKey to your application's VCC API key.");
 
         request.Headers.Remove(ApiKeyHeader);
         request.Headers.Add(ApiKeyHeader, apiKey);

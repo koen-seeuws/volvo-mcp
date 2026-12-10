@@ -1,6 +1,0 @@
-<Solution>
-  <Folder Name="/tests/">
-    <Project Path="tests/Volvo.EX30.MCP.Tests/Volvo.EX30.MCP.Tests.csproj" />
-  </Folder>
-  <Project Path="Volvo.EX30.MCP.csproj" />
-</Solution>

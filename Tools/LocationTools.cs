@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
-using Volvo.EX30.MCP.Models.LocationModels;
-using Volvo.EX30.MCP.Services;
+using Volvo.MCP.Models.LocationModels;
+using Volvo.MCP.Services;
 
-namespace Volvo.EX30.MCP.Tools;
+namespace Volvo.MCP.Tools;
 
 /// <summary>Tools for the Volvo Location API.</summary>
 [McpServerToolType]

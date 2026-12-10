@@ -1,8 +1,8 @@
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Models.EnergyModels;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Models.EnergyModels;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 /// <summary>
 /// Client for the <a href="https://developer.volvocars.com/apis/energy/v2/overview/">Energy API v2</a>.

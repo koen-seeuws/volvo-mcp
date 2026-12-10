@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
 
-namespace Volvo.EX30.MCP.Tests.Http;
+namespace Volvo.MCP.Tests.Http;
 
 /// <summary>
 /// Stands in for Volvo ID (token endpoint) and the Volvo APIs. A sign-in code <c>code-for:{userId}</c>

@@ -1,10 +1,10 @@
-namespace Volvo.EX30.MCP.Authentication;
+namespace Volvo.MCP.Authentication;
 
 /// <summary>
 /// Supplies the Volvo ID access token that <see cref="VolvoAuthenticationHandler"/> sends with every Volvo API request.
 /// </summary>
 /// <remarks>
-/// <see cref="ConfiguredVolvoTokenSource"/> serves the single user configured with <c>VOLVO_*</c> settings.
+/// <see cref="ConfiguredVolvoTokenSource"/> serves the single user configured in <c>appsettings.json</c>.
 /// Other implementations can serve a token per signed-in user.
 /// </remarks>
 internal interface IVolvoTokenSource

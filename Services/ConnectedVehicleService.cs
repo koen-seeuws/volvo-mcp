@@ -1,13 +1,13 @@
 using System.Net;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Models.ConnectedVehicleModels;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Models.ConnectedVehicleModels;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 // ASP.NET Core brings a root "Windows" namespace; this name means the model.
-using Windows = Volvo.EX30.MCP.Models.ConnectedVehicleModels.Windows;
+using Windows = Volvo.MCP.Models.ConnectedVehicleModels.Windows;
 
 /// <summary>
 /// Client for the <a href="https://developer.volvocars.com/apis/connected-vehicle/v2/overview/">Connected Vehicle API v2</a>.

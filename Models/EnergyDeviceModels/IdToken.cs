@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.EnergyDeviceModels;
+namespace Volvo.MCP.Models.EnergyDeviceModels;
 
 /// <summary>An RFID tag registered for the wallbox paired with the user.</summary>
 /// <param name="Name">Display name of the RFID tag.</param>

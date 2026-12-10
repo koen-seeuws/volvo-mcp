@@ -24,10 +24,11 @@
 
         <!-- Set recommended package metadata -->
         <PackageReadmeFile>README.md</PackageReadmeFile>
-        <PackageId>SampleMcpServer</PackageId>
+        <PackageId>Volvo.MCP</PackageId>
         <PackageVersion>0.1.0-beta</PackageVersion>
         <PackageTags>AI; MCP; server; stdio; http</PackageTags>
-        <Description>An MCP server using the MCP C# SDK.</Description>
+        <Description>MCP server for the Volvo Cars Connected Vehicle, Energy, Energy Device and Location APIs.</Description>
+        <UserSecretsId>bdb57975-b302-48e0-97b7-452d91deda12</UserSecretsId>
     </PropertyGroup>
 
     <!-- Include additional files for browsing the MCP server. -->
@@ -36,8 +37,14 @@
         <None Include="README.md" Pack="true" PackagePath="/" />
     </ItemGroup>
 
+    <!-- Settings live next to the executable, outside the single file, so they can be edited after publishing. -->
     <ItemGroup>
-        <InternalsVisibleTo Include="Volvo.EX30.MCP.Tests" />
+        <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+        <None Update="appsettings.*.json" DependentUpon="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Volvo.MCP.Tests" />
     </ItemGroup>
 
     <ItemGroup>

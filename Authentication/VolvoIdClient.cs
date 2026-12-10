@@ -4,9 +4,9 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.Authentication;
+namespace Volvo.MCP.Authentication;
 
 /// <summary>Calls the Volvo ID token endpoint with the application's client credentials.</summary>
 internal sealed class VolvoIdClient(

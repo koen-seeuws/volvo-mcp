@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.EnergyDeviceModels;
+namespace Volvo.MCP.Models.EnergyDeviceModels;
 
 /// <summary>Response of <c>GET /energy-device/v1/wallbox/{id}</c>.</summary>
 public sealed record WallboxResponse(string? Value, string? State);

@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Text.Json.Serialization;
 
-namespace Volvo.EX30.MCP.Models.EnergyDeviceModels;
+namespace Volvo.MCP.Models.EnergyDeviceModels;
 
 /// <summary>Request body of <c>POST /energy-device/v1/wallbox/{wallboxId}/chargingSchedule</c>.</summary>
 /// <param name="Start">Schedule start; the periods apply in sequence from this time.</param>

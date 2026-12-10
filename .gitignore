@@ -566,3 +566,6 @@ FodyWeavers.xsd
 
 # Rider / IntelliJ project files
 .idea/
+
+# Local settings with secrets
+appsettings.Development.json

@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP;
+namespace Volvo.MCP;
 
 /// <summary>
 /// Names and relative base paths of the Volvo Cars APIs used by this server.

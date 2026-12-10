@@ -10,9 +10,9 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
-using Volvo.EX30.MCP.Hosting;
+using Volvo.MCP.Hosting;
 
-namespace Volvo.EX30.MCP.Tests.Http;
+namespace Volvo.MCP.Tests.Http;
 
 /// <summary>Runs the http server in memory against <see cref="FakeVolvo"/>, and walks through the sign-in like a browser would.</summary>
 internal sealed partial class HttpServerHarness : IAsyncDisposable
@@ -20,7 +20,7 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
     public const string PublicUrl = "https://volvo.test";
     public const string ClientRedirectUri = "http://127.0.0.1:7777/callback";
 
-    private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "volvo-ex30-mcp-tests", Guid.NewGuid().ToString("N"));
+    private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "volvo-mcp-tests", Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string> _cookies = new();
     private WebApplication _app = null!;
 
@@ -34,17 +34,19 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         var harness = new HttpServerHarness();
         string[] args =
         [
-            $"--Volvo:Server:PublicUrl={PublicUrl}",
-            $"--Volvo:Server:DataPath={harness._dataPath}",
+            $"--Volvo:Http:PublicUrl={PublicUrl}",
+            $"--Volvo:Http:DataPath={harness._dataPath}",
             "--Volvo:ApiKey=api-key",
             "--Volvo:ClientId=volvo-client",
             "--Volvo:ClientSecret=volvo-secret",
             $"--Volvo:TokenEndpoint={FakeVolvo.TokenEndpoint}",
-            $"--Volvo:AuthorizationEndpoint={FakeVolvo.AuthorizationEndpoint}",
+            $"--Volvo:Http:AuthorizationEndpoint={FakeVolvo.AuthorizationEndpoint}",
             $"--Volvo:BaseUrl={FakeVolvo.ApiBaseUrl}",
-            .. extraArgs.Length == 0 || !extraArgs.Any(a => a.Contains("AllowedUsers") || a.Contains("AllowAllUsers"))
-                ? ["--Volvo:Server:AllowedUsers:0=user-1"]
-                : Array.Empty<string>(),
+            // Whatever the local appsettings.json says, only the users a test names may sign in.
+            .. extraArgs.Any(a => a.Contains("AllowAllUsers")) ? Array.Empty<string>() : ["--Volvo:Http:AllowAllUsers=false"],
+            .. extraArgs.Any(a => a.Contains("AllowedUsers") || a.Contains("AllowAllUsers"))
+                ? Array.Empty<string>()
+                : ["--Volvo:Http:AllowedUsers:0=user-1"],
             .. extraArgs,
         ];
 

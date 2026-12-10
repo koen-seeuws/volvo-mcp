@@ -2,7 +2,7 @@ using System.Text;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Http;
 
-namespace Volvo.EX30.MCP.OAuth;
+namespace Volvo.MCP.OAuth;
 
 /// <summary>The few HTML pages of the sign-in flow.</summary>
 internal static class HtmlPages
@@ -45,7 +45,7 @@ internal static class HtmlPages
             <p>You signed in, but the operator of this server has not allowed your account. To get access, send them this user id:</p>
             <p><code>{E(userId)}</code></p>
             {(email is null ? "" : $"<p class=\"muted\">Email on your Volvo ID: <code>{E(email)}</code></p>")}
-            <p class="muted">The operator adds it to <code>VOLVO_ALLOWED_USERS</code>. You can close this window.</p>
+            <p class="muted">The operator adds it to <code>Volvo:Http:AllowedUsers</code>. You can close this window.</p>
             """;
         return Page("Not allowed", body, StatusCodes.Status403Forbidden);
     }

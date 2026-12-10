@@ -7,7 +7,7 @@ using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace Volvo.EX30.MCP.Tests.Http;
+namespace Volvo.MCP.Tests.Http;
 
 public sealed class SignInTests
 {
@@ -142,7 +142,7 @@ public sealed class SignInTests
     [Fact]
     public async Task Users_can_be_allowed_by_email()
     {
-        await using var server = await HttpServerHarness.StartAsync("--Volvo:Server:AllowedUsers:0=USER-2@example.test");
+        await using var server = await HttpServerHarness.StartAsync("--Volvo:Http:AllowedUsers:0=USER-2@example.test");
 
         var tokens = await server.GetTokensAsync("user-2");
 

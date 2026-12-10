@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.ConnectedVehicleModels;
+namespace Volvo.MCP.Models.ConnectedVehicleModels;
 
 /// <summary>The <c>data</c> envelope that wraps every Connected Vehicle API response.</summary>
 public sealed record DataResponse<T>(T? Data);

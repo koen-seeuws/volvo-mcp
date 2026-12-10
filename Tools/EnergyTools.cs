@@ -1,9 +1,9 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
-using Volvo.EX30.MCP.Models.EnergyModels;
-using Volvo.EX30.MCP.Services;
+using Volvo.MCP.Models.EnergyModels;
+using Volvo.MCP.Services;
 
-namespace Volvo.EX30.MCP.Tools;
+namespace Volvo.MCP.Tools;
 
 /// <summary>Tools for the Volvo Energy API.</summary>
 [McpServerToolType]

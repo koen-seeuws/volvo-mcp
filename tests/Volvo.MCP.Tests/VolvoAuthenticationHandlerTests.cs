@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
 
-namespace Volvo.EX30.MCP.Tests;
+namespace Volvo.MCP.Tests;
 
 public sealed class VolvoAuthenticationHandlerTests
 {

@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Volvo.EX30.MCP.csproj" />
+    <ProjectReference Include="..\..\Volvo.MCP.csproj" />
   </ItemGroup>
 
 </Project>

@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.EnergyModels;
+namespace Volvo.MCP.Models.EnergyModels;
 
 /// <summary>
 /// One data point of the Energy API. Either a value (<see cref="Status"/> is <c>OK</c>) or an

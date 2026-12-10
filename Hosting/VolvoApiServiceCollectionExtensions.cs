@@ -1,22 +1,25 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Services;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Services;
 
-namespace Volvo.EX30.MCP.Hosting;
+namespace Volvo.MCP.Hosting;
 
 /// <summary>Registers what both transports share: the options, the Volvo API clients and the services the tools use.</summary>
 internal static class VolvoApiServiceCollectionExtensions
 {
     public static IServiceCollection AddVolvoApis(this IServiceCollection services, IConfiguration configuration)
     {
-        // Configuration: the "Volvo" section (e.g. Volvo__ApiKey), with VOLVO_* environment variables as fallback.
+        // Configuration: the "Volvo" section of appsettings.json, overridable with e.g. Volvo__ApiKey or --Volvo:ApiKey.
         services
             .AddOptions<VolvoOptions>()
             .Bind(configuration.GetSection(VolvoOptions.SectionName))
-            .PostConfigure(VolvoOptions.ApplyEnvironmentVariables);
+            .PostConfigure(VolvoOptions.ApplyDefaults);
+
+        // Only the stdio server binds Volvo:Stdio; over http these stay empty, as every user signs in themselves.
+        services.AddOptions<VolvoStdioOptions>();
 
         // Authentication: every Volvo API needs the VCC API key and a Volvo ID access token.
         // Which token is used is up to the registered IVolvoTokenSource.

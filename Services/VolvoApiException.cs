@@ -1,7 +1,7 @@
 using System.Net;
 using ModelContextProtocol;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 /// <summary>
 /// Thrown when a Volvo API answers with an error status.

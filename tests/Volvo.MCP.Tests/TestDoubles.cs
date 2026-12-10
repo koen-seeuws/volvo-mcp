@@ -1,9 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using Volvo.EX30.MCP.Authentication;
+using Volvo.MCP.Authentication;
 
-namespace Volvo.EX30.MCP.Tests;
+namespace Volvo.MCP.Tests;
 
 /// <summary>A request as it was sent, captured before the caller disposes it.</summary>
 internal sealed record SentRequest(

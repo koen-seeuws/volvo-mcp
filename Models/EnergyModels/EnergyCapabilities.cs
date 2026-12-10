@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Models.EnergyModels;
+namespace Volvo.MCP.Models.EnergyModels;
 
 /// <summary>Response of <c>GET /energy/v2/vehicles/{vin}/capabilities</c>.</summary>
 public sealed record EnergyCapabilities(EnergyStateCapability? GetEnergyState);

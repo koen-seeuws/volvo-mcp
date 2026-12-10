@@ -1,10 +1,10 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
-using Volvo.EX30.MCP.Authentication;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Services;
+using Volvo.MCP.Authentication;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Services;
 
-namespace Volvo.EX30.MCP.Tests;
+namespace Volvo.MCP.Tests;
 
 public sealed class DefaultVehicleResolverTests
 {
@@ -39,7 +39,7 @@ public sealed class DefaultVehicleResolverTests
     }
 
     private static DefaultVehicleResolver Create(StubHttpMessageHandler handler, string? vin) =>
-        new(new BaseAddressClientFactory(handler), Options.Create(new VolvoOptions { Vin = vin }),
+        new(new BaseAddressClientFactory(handler), Options.Create(new VolvoOptions()), Options.Create(new VolvoStdioOptions { Vin = vin }),
             new ConfiguredVolvoUserContext(), new MemoryCache(new MemoryCacheOptions()));
 
     private sealed class BaseAddressClientFactory(HttpMessageHandler handler) : IHttpClientFactory

@@ -2,19 +2,19 @@ using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
-using Volvo.EX30.MCP.Configuration;
-using Volvo.EX30.MCP.Models.EnergyDeviceModels;
+using Volvo.MCP.Configuration;
+using Volvo.MCP.Models.EnergyDeviceModels;
 
-namespace Volvo.EX30.MCP.Services;
+namespace Volvo.MCP.Services;
 
 /// <summary>
 /// Client for the <a href="https://developer.volvocars.com/apis/energy-device-api/v1/overview/">Energy Device API v1</a>,
 /// which controls Volvo wallboxes. Wallboxes are identified by their EVSE ID.
 /// </summary>
-internal class EnergyDeviceService(IHttpClientFactory httpClientFactory, IOptions<VolvoOptions> options)
+internal class EnergyDeviceService(IHttpClientFactory httpClientFactory, IOptions<VolvoOptions> options, IOptions<VolvoStdioOptions> stdio)
     : VolvoApiClient(httpClientFactory, VolvoApi.EnergyDevice, options)
 {
-    private readonly VolvoOptions _options = options.Value;
+    private readonly string? _defaultWallboxId = stdio.Value.WallboxId;
 
     // User ID tokens (RFID tags)
 
@@ -114,10 +114,10 @@ internal class EnergyDeviceService(IHttpClientFactory httpClientFactory, IOption
 
     private string ResolveWallboxId(string? wallboxId)
     {
-        var resolved = string.IsNullOrWhiteSpace(wallboxId) ? _options.WallboxId : wallboxId.Trim();
+        var resolved = string.IsNullOrWhiteSpace(wallboxId) ? _defaultWallboxId : wallboxId.Trim();
         if (string.IsNullOrWhiteSpace(resolved))
             throw new McpException("No wallbox ID was given. Pass the wallbox's EVSE ID, which is on the documents that came with the wallbox " +
-                                    "(when you run the server for yourself, you can also set VOLVO_WALLBOX_ID).");
+                                    "(when you run the server for yourself, you can also set Volvo:Stdio:WallboxId).");
         return resolved;
     }
 

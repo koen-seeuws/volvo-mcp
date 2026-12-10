@@ -1,4 +1,4 @@
-namespace Volvo.EX30.MCP.Authentication;
+namespace Volvo.MCP.Authentication;
 
 /// <summary>Identifies the Volvo ID user the current tool call acts for.</summary>
 internal interface IVolvoUserContext
@@ -7,7 +7,7 @@ internal interface IVolvoUserContext
     string? UserId { get; }
 }
 
-/// <summary>The stdio server's only user: the one configured with <c>VOLVO_*</c> settings.</summary>
+/// <summary>The stdio server's only user: the one configured in <c>appsettings.json</c>.</summary>
 internal sealed class ConfiguredVolvoUserContext : IVolvoUserContext
 {
     public string UserId => "configured";

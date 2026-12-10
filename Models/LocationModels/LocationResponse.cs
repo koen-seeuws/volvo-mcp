@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Volvo.EX30.MCP.Models.LocationModels;
+namespace Volvo.MCP.Models.LocationModels;
 
 /// <summary>Response of <c>GET /v1/vehicles/{vin}/location</c>.</summary>
 public sealed record LocationResponse(int? Status, string? OperationId, LocationFeature? Data);

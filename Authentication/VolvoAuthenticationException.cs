@@ -1,6 +1,6 @@
 using ModelContextProtocol;
 
-namespace Volvo.EX30.MCP.Authentication;
+namespace Volvo.MCP.Authentication;
 
 /// <summary>
 /// Thrown when no valid Volvo access token can be obtained.

@@ -115,7 +115,7 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         Assert.Equal("volvo-client", query["client_id"]);
         Assert.Equal(PublicUrl + "/oauth/volvo/callback", query["redirect_uri"]);
         Assert.Equal("S256", query["code_challenge_method"]);
-        Assert.Subset(query["scope"].ToString().Split(' ').ToHashSet(), new HashSet<string> { "openid", "email", "location:read" });
+        Assert.Subset(query["scope"].ToString().Split(' ').ToHashSet(), new HashSet<string> { "openid", "location:read" });
         return SendAsync(HttpMethod.Get, QueryHelpers.AddQueryString("/oauth/volvo/callback", new Dictionary<string, string?>
         {
             ["code"] = $"code-for:{userId}",

@@ -113,8 +113,10 @@ a new sign-in on its own.
 On the [Volvo Cars developer portal](https://developer.volvocars.com/account/):
 
 - Add `https://<your host>/oauth/volvo/callback` as a redirect URI.
-- Enable the scopes the tools use, plus `openid`, which tells the server who signed in, and `email`, which lets you
-  allow users by email address. The server asks for all of them by default; set `Volvo:Http:Scopes` to ask for fewer.
+- Enable the scopes the tools use, plus `openid`, which tells the server who signed in. The server asks for all of
+  them by default; set `Volvo:Http:Scopes` to ask for fewer.
+- To allow users by email address, also enable `email` and add it to `Volvo:Http:Scopes`. Without it, list users by
+  their Volvo ID user id: someone who is not allowed yet sees theirs when they try to sign in.
 - Other people can only sign in once Volvo has published your application. Until then, only your own Volvo ID works.
 
 ### Settings
@@ -130,7 +132,7 @@ In `appsettings.json` (or overridden as described under [Configuration](#configu
     "ClientSecret": "<your client secret>",
     "Http": {
       "PublicUrl": "https://volvo.example.com",
-      "AllowedUsers": [ "you@example.com" ]
+      "AllowedUsers": [ "<your Volvo ID user id>" ]
     }
   }
 }
@@ -142,11 +144,11 @@ In `appsettings.json` (or overridden as described under [Configuration](#configu
 | `Volvo:Http:PublicUrl` | yes | The URL people reach the server at, such as `https://volvo.example.com`. Serve it at the root of a domain, over HTTPS. |
 | `Volvo:ApiKey` | yes | Your application's VCC API key. |
 | `Volvo:ClientId`, `Volvo:ClientSecret` | yes | Your application's OAuth2 credentials. |
-| `Volvo:Http:AllowedUsers` | * | Volvo ID user ids or email addresses that may sign in. As environment variables: `Volvo__Http__AllowedUsers__0`, `Volvo__Http__AllowedUsers__1`, … |
+| `Volvo:Http:AllowedUsers` | * | Volvo ID user ids (or email addresses, when `Volvo:Http:Scopes` includes `email`) that may sign in. As environment variables: `Volvo__Http__AllowedUsers__0`, `Volvo__Http__AllowedUsers__1`, … |
 | `Volvo:Http:AllowAllUsers` | * | `true` lets every Volvo ID user sign in. They only reach their own cars, but use your API key's quota. |
 | `Volvo:Http:DataPath` | no | Folder for the database and the encryption keys. Defaults to `~/.volvo-mcp` (`/data` in the container). |
 | `Volvo:Http:RequestsPerMinute` | no | Most MCP requests per user per minute. Defaults to 60. |
-| `Volvo:Http:Scopes` | no | Space-separated scopes to ask for at sign-in. Must include `openid`; without `email`, only user ids work in `Volvo:Http:AllowedUsers`. |
+| `Volvo:Http:Scopes` | no | Space-separated scopes to ask for at sign-in. Must include `openid`. Add `email` to list email addresses in `Volvo:Http:AllowedUsers`. |
 | `Volvo:Http:AuthorizationEndpoint` | no | Volvo ID authorization endpoint. Defaults to `https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/auth`. |
 | `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS` | no | Where the server listens (environment variables). The container listens on port 8080. |
 
@@ -233,7 +235,7 @@ sign in: your browser opens the consent page and then Volvo ID. The server needs
     "ClientSecret": "<your client secret>",
     "Http": {
       "PublicUrl": "http://localhost:5050",
-      "AllowedUsers": [ "you@example.com" ]
+      "AllowedUsers": [ "<your Volvo ID user id>" ]
     }
   }
 }

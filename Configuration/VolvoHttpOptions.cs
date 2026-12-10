@@ -14,11 +14,12 @@ public sealed class VolvoHttpOptions
     public const string DefaultAuthorizationEndpoint = "https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/auth";
 
     /// <summary>
-    /// The scopes asked for when a user signs in: <c>openid</c> (to identify the user),
-    /// <c>email</c> (so <see cref="AllowedUsers"/> can list email addresses) and every scope the tools use.
+    /// The scopes asked for when a user signs in: <c>openid</c> (to identify the user) and every scope the tools use.
+    /// Not <c>email</c>, which Volvo ID only grants to applications that have it enabled: add it to
+    /// <see cref="Scopes"/> to list email addresses in <see cref="AllowedUsers"/>.
     /// </summary>
     public const string DefaultScopes =
-        "openid email " +
+        "openid " +
         "conve:brake_status conve:climatization_start_stop conve:command_accessibility conve:commands " +
         "conve:diagnostics_engine_status conve:diagnostics_workshop conve:doors_status conve:engine_start_stop " +
         "conve:engine_status conve:fuel_status conve:battery_charge_level conve:honk_flash conve:lock " +
@@ -102,6 +103,9 @@ public sealed class VolvoHttpOptions
             yield return "Set Volvo:ClientId and Volvo:ClientSecret to your application's OAuth2 credentials.";
         if (!server.Scopes.Split(' ').Contains("openid"))
             yield return "Volvo:Http:Scopes must include openid, which identifies the user who signs in.";
+        if (server.AllowedUsers.Any(u => u.Contains('@')) && !server.Scopes.Split(' ').Contains("email"))
+            yield return "Volvo:Http:AllowedUsers lists an email address, but Volvo:Http:Scopes does not ask for email: " +
+                "add email to Volvo:Http:Scopes (your Volvo application must have it enabled) or list user ids instead.";
         if (server.RequestsPerMinute <= 0)
             yield return "Volvo:Http:RequestsPerMinute must be a positive number.";
     }

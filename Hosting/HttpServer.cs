@@ -104,7 +104,7 @@ internal static class HttpServer
                 ResourceName = "Volvo MCP",
             });
 
-        // Rate limits: MCP requests per signed-in user, sign-in requests per client address.
+        // MCP requests are limited per signed-in user; sign-in requests per client address (see Build).
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -118,12 +118,6 @@ internal static class HttpServer
                     Window = TimeSpan.FromMinutes(1),
                 });
             });
-            options.AddPolicy(OAuthEndpoints.RateLimitPolicy, context =>
-                RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 30,
-                    Window = TimeSpan.FromMinutes(1),
-                }));
         });
 
         // Stateless: every request stands alone, so the signed-in user is known on each one and
@@ -191,6 +185,18 @@ internal static class HttpServer
                 context.Request.Path = "/.well-known/oauth-authorization-server";
             return next(context);
         });
+
+        // Sign-in requests per client address. Before authentication, where OpenIddict answers /token itself.
+        app.UseWhen(context => OAuthEndpoints.IsSignInPath(context.Request.Path), branch => branch.UseRateLimiter(new RateLimiterOptions
+        {
+            RejectionStatusCode = StatusCodes.Status429TooManyRequests,
+            GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                RateLimitPartition.GetFixedWindowLimiter(context.Connection.RemoteIpAddress?.ToString() ?? "unknown", _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 30,
+                    Window = TimeSpan.FromMinutes(1),
+                })),
+        }));
 
         app.UseAuthentication();
         app.UseAuthorization();

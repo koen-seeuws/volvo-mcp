@@ -7,7 +7,6 @@ using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
@@ -35,37 +34,37 @@ namespace Volvo.MCP.OAuth;
 /// specification's confused deputy mitigation).
 /// </para>
 /// <para>
-/// The sign-in: OpenIddict validates <c>/authorize</c>, which shows the consent page. The user's decision, and after
-/// Volvo ID who signed in, come back to <c>/authorize</c> with the same request in an encrypted cookie bound to that
-/// request; OpenIddict then sends the client its code or error.
+/// The sign-in: OpenIddict validates <c>/authorize</c>, which shows the consent page. The page posts the request back
+/// to <c>/authorize</c>, where OpenIddict validates it again: a cancel goes straight back to the client, an approval on
+/// to Volvo ID. After Volvo ID, the browser returns to <c>/authorize</c> with the same request, carrying how the sign-in
+/// ended in a cookie bound to that request; OpenIddict then sends the client its code or error.
 /// </para>
 /// </remarks>
 internal static class OAuthEndpoints
 {
     public const string AuthorizePath = "/authorize";
-    public const string ConsentPath = "/authorize/consent";
     public const string TokenPath = "/token";
     public const string RegisterPath = "/register";
     public const string VolvoCallbackPath = "/oauth/volvo/callback";
     public const string DefaultScope = "volvo";
-    public const string RateLimitPolicy = "oauth";
 
-    internal const string OutcomeCookie = "volvo_outcome";
-    private static readonly TimeSpan ConsentLifetime = TimeSpan.FromMinutes(10);
-    private static readonly TimeSpan OutcomeLifetime = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// The cookie scheme that carries how a sign-in at Volvo ID ended (who signed in, or an error) back to
+    /// <c>/authorize</c>, bound to the authorization request it was for.
+    /// </summary>
+    public const string SignInScheme = "VolvoSignIn";
+    public static readonly TimeSpan SignInLifetime = TimeSpan.FromMinutes(5);
+    private const string RequestClaim = "authorization_request";
+    private const string DecisionField = "decision";
+
     private static readonly string[] ForbiddenRedirectSchemes = ["javascript", "data", "file", "vbscript", "about", "blob"];
-
-    /// <summary>How the authorization request with this query string hash ended: signed in as a user, or an error.</summary>
-    private sealed record SignInOutcome(string RequestHash, string? UserId, string? Email, string? Error, string? ErrorDescription);
 
     public static IEndpointRouteBuilder MapOAuthEndpoints(this IEndpointRouteBuilder app)
     {
-        var limited = app.MapGroup(string.Empty).RequireRateLimiting(RateLimitPolicy);
-        limited.MapPost(RegisterPath, RegisterAsync);
-        limited.MapGet(AuthorizePath, AuthorizeAsync);
-        limited.MapPost(ConsentPath, ConsentAsync);
-        limited.MapGet(VolvoCallbackPath, VolvoCallbackAsync);
-        limited.MapPost(TokenPath, TokenAsync);
+        // OpenIddict answers /token itself.
+        app.MapPost(RegisterPath, RegisterAsync);
+        app.MapMethods(AuthorizePath, [HttpMethods.Get, HttpMethods.Post], AuthorizeAsync);
+        app.MapGet(VolvoCallbackPath, VolvoCallbackAsync);
         return app;
     }
 
@@ -196,39 +195,39 @@ internal static class OAuthEndpoints
 
     private static async Task<IResult> AuthorizeAsync(
         HttpContext context, IOpenIddictApplicationManager applications, IAntiforgery antiforgery,
-        IDataProtectionProvider dataProtection, IOptions<VolvoHttpOptions> options)
+        IOptions<AntiforgeryOptions> antiforgeryOptions, IOptions<VolvoHttpOptions> options)
     {
         var request = context.GetOpenIddictServerRequest()
             ?? throw new InvalidOperationException("The authorization request did not pass through OpenIddict.");
         var server = options.Value;
-        var query = context.Request.QueryString.Value ?? string.Empty;
 
-        // Back from the consent page or from Volvo ID: finish this request the way it ended.
-        if (ReadOutcome(context, dataProtection) is { } outcome && outcome.RequestHash == RequestHash(query))
+        if (HttpMethods.IsPost(context.Request.Method))
+            return await DecideAsync(context, antiforgery, antiforgeryOptions.Value, server);
+
+        // Back from Volvo ID: finish this request the way the sign-in ended.
+        var signIn = await context.AuthenticateAsync(SignInScheme);
+        if (signIn.Principal is { } outcome && outcome.GetClaim(RequestClaim) == RequestHash(context.Request.QueryString.Value))
         {
-            context.Response.Cookies.Delete(OutcomeCookie, OutcomeCookieOptions(server));
-            if (outcome.Error is not null)
-                return Results.Forbid(OpenIddictError(outcome.Error, outcome.ErrorDescription), [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
-
-            return Results.SignIn(CreatePrincipal(outcome.UserId!, outcome.Email, request.GetResources(), server),
-                authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+            await context.SignOutAsync(SignInScheme);
+            return outcome.GetClaim(Claims.Subject) is { } userId
+                ? Results.SignIn(CreatePrincipal(userId, outcome.GetClaim(Claims.Email), request.GetResources(), server),
+                    authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)
+                : Forbid(outcome.GetClaim(Parameters.Error)!, outcome.GetClaim(Parameters.ErrorDescription));
         }
 
         var client = await applications.FindByClientIdAsync(request.ClientId!, context.RequestAborted)
             ?? throw new InvalidOperationException("OpenIddict accepted a request from an unknown client.");
-        var clientName = await applications.GetDisplayNameAsync(client, context.RequestAborted);
-        var redirectUri = request.RedirectUri ?? (await applications.GetRedirectUrisAsync(client, context.RequestAborted)).First();
-
-        var protectedRequest = ConsentProtector(dataProtection).Protect(query, ConsentLifetime);
         var tokens = antiforgery.GetAndStoreTokens(context);
         return new RazorComponentResult<ConsentPage>(new
         {
-            ClientName = clientName,
-            RedirectUri = redirectUri,
-            ActionUrl = server.Issuer + ConsentPath,
-            ProtectedRequest = protectedRequest,
-            AntiforgeryFieldName = tokens.FormFieldName,
-            AntiforgeryToken = tokens.RequestToken!,
+            ClientName = await applications.GetDisplayNameAsync(client, context.RequestAborted),
+            RedirectUri = request.RedirectUri ?? (await applications.GetRedirectUrisAsync(client, context.RequestAborted)).First(),
+            ActionUrl = server.Issuer + AuthorizePath,
+            // The form posts the request back as it came, for OpenIddict to validate again.
+            Fields = context.Request.Query
+                .SelectMany(p => p.Value, (p, value) => KeyValuePair.Create(p.Key, value ?? string.Empty))
+                .Append(KeyValuePair.Create(tokens.FormFieldName, tokens.RequestToken!))
+                .ToList(),
         });
     }
 
@@ -253,13 +252,9 @@ internal static class OAuthEndpoints
 
     // Authorization: the user's decision, then on to Volvo ID
 
-    private static async Task<IResult> ConsentAsync(
-        HttpContext context, IAntiforgery antiforgery, IDataProtectionProvider dataProtection,
-        IOptions<VolvoHttpOptions> serverOptions)
+    private static async Task<IResult> DecideAsync(
+        HttpContext context, IAntiforgery antiforgery, AntiforgeryOptions antiforgeryOptions, VolvoHttpOptions server)
     {
-        if (!context.Request.HasFormContentType)
-            return ErrorPage("Invalid request", "The consent form was not submitted correctly.");
-
         try
         {
             await antiforgery.ValidateRequestAsync(context);
@@ -270,23 +265,12 @@ internal static class OAuthEndpoints
         }
 
         var form = await context.Request.ReadFormAsync(context.RequestAborted);
-        string query;
-        try
-        {
-            query = ConsentProtector(dataProtection).Unprotect(form["request"].ToString());
-        }
-        catch (CryptographicException)
-        {
-            return ErrorPage("Request expired", "The connection request expired. Start the connection again from your MCP client.");
-        }
+        if (form[DecisionField] != "approve")
+            return Forbid(Errors.AccessDenied, "The user cancelled the connection.");
 
-        var server = serverOptions.Value;
-        if (form["decision"] != "approve")
-            return FinishAuthorization(context, dataProtection, server, query,
-                new SignInOutcome(RequestHash(query), null, null, Errors.AccessDenied, "The user cancelled the connection."));
-
-        // OpenIddict's client signs the user in with Volvo ID, then comes back to the callback below,
-        // which returns to /authorize with this request.
+        // OpenIddict's client signs the user in with Volvo ID, then comes back to the callback below, which
+        // returns to /authorize with this request.
+        var query = QueryString.Create(form.Where(f => f.Key != DecisionField && f.Key != antiforgeryOptions.FormFieldName));
         var properties = new AuthenticationProperties(new Dictionary<string, string?>
         {
             [OpenIddictClientAspNetCoreConstants.Properties.ProviderName] = VolvoId.ProviderName,
@@ -300,8 +284,8 @@ internal static class OAuthEndpoints
     // Volvo ID callback
 
     private static async Task<IResult> VolvoCallbackAsync(
-        HttpContext context, IDataProtectionProvider dataProtection, IOptions<VolvoHttpOptions> serverOptions,
-        VolvoUserStore users, VolvoTokenSource tokenSource, UserAccessPolicy policy, ILoggerFactory loggers)
+        HttpContext context, IOptions<VolvoHttpOptions> serverOptions, VolvoUserStore users, VolvoTokenSource tokenSource,
+        UserAccessPolicy policy, ILoggerFactory loggers)
     {
         var server = serverOptions.Value;
         var logger = loggers.CreateLogger(typeof(OAuthEndpoints));
@@ -313,8 +297,6 @@ internal static class OAuthEndpoints
         if (result.Properties?.RedirectUri is not { } target || !target.StartsWith(authorizeUrl + "?", StringComparison.Ordinal))
             return ErrorPage("Sign-in expired", "The sign-in took too long or did not start here. Start the connection again from your MCP client.");
 
-        var authorizeQuery = target[authorizeUrl.Length..];
-        var requestHash = RequestHash(authorizeQuery);
         if (!result.Succeeded && string.IsNullOrEmpty(context.Request.Query["error"]))
         {
             // OpenIddict refused the callback itself, typically because it came back to another browser.
@@ -329,9 +311,9 @@ internal static class OAuthEndpoints
             var error = result.Properties.GetString(OpenIddictClientAspNetCoreConstants.Properties.Error);
             logger.LogInformation("Volvo ID sign-in ended with {Error}: {Description}", error,
                 result.Properties.GetString(OpenIddictClientAspNetCoreConstants.Properties.ErrorDescription));
-            return FinishAuthorization(context, dataProtection, server, authorizeQuery, error == Errors.AccessDenied
-                ? new SignInOutcome(requestHash, null, null, Errors.AccessDenied, "The user did not sign in with Volvo ID.")
-                : new SignInOutcome(requestHash, null, null, Errors.ServerError, "Volvo ID could not complete the sign-in."));
+            return await FinishAuthorizationAsync(context, target, error == Errors.AccessDenied
+                ? [new(Parameters.Error, Errors.AccessDenied), new(Parameters.ErrorDescription, "The user did not sign in with Volvo ID.")]
+                : [new(Parameters.Error, Errors.ServerError), new(Parameters.ErrorDescription, "Volvo ID could not complete the sign-in.")]);
         }
 
         var userId = result.Principal!.FindFirst(Claims.Subject)?.Value;
@@ -356,89 +338,37 @@ internal static class OAuthEndpoints
         tokenSource.Remember(userId, accessToken, expiresAt);
         logger.LogInformation("Volvo ID user {UserId} signed in to connect an MCP client.", userId);
 
-        return FinishAuthorization(context, dataProtection, server, authorizeQuery, new SignInOutcome(requestHash, userId, email, null, null));
+        return await FinishAuthorizationAsync(context, target, [new(Claims.Subject, userId), new(Claims.Email, email ?? string.Empty)]);
     }
 
-    /// <summary>Sends the browser back to <c>/authorize</c> with the original request, where OpenIddict answers the client.</summary>
-    private static IResult FinishAuthorization(
-        HttpContext context, IDataProtectionProvider dataProtection, VolvoHttpOptions server, string authorizeQuery, SignInOutcome outcome)
+    /// <summary>
+    /// Sends the browser back to <c>/authorize</c> with the original request, where OpenIddict answers the client,
+    /// with how the sign-in ended in a short-lived cookie bound to that request.
+    /// </summary>
+    private static async Task<IResult> FinishAuthorizationAsync(HttpContext context, string authorizeUrl, Claim[] outcome)
     {
-        context.Response.Cookies.Append(OutcomeCookie,
-            OutcomeProtector(dataProtection).Protect(JsonSerializer.Serialize(outcome), OutcomeLifetime),
-            OutcomeCookieOptions(server));
-        return Results.Redirect(server.Issuer + AuthorizePath + authorizeQuery);
-    }
-
-    private static SignInOutcome? ReadOutcome(HttpContext context, IDataProtectionProvider dataProtection)
-    {
-        if (context.Request.Cookies[OutcomeCookie] is not { Length: > 0 } value)
-            return null;
-        try
-        {
-            return JsonSerializer.Deserialize<SignInOutcome>(OutcomeProtector(dataProtection).Unprotect(value));
-        }
-        catch (Exception ex) when (ex is CryptographicException or JsonException)
-        {
-            return null;
-        }
-    }
-
-    private static CookieOptions OutcomeCookieOptions(VolvoHttpOptions server) => new()
-    {
-        HttpOnly = true,
-        Secure = server.UsesHttps,
-        SameSite = SameSiteMode.Lax,
-        Path = AuthorizePath,
-        MaxAge = OutcomeLifetime,
-        IsEssential = true,
-    };
-
-    // Token endpoint: OpenIddict validated the code or refresh token; check the user may still connect
-
-    private static async Task<IResult> TokenAsync(HttpContext context, VolvoUserStore users, UserAccessPolicy policy)
-    {
-        var request = context.GetOpenIddictServerRequest()
-            ?? throw new InvalidOperationException("The token request did not pass through OpenIddict.");
-        if (!request.IsAuthorizationCodeGrantType() && !request.IsRefreshTokenGrantType())
-            return Results.Forbid(OpenIddictError(Errors.UnsupportedGrantType, "Use authorization_code or refresh_token."),
-                [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
-
-        var result = await context.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
-        var userId = result.Principal?.GetClaim(Claims.Subject);
-        if (userId is null)
-            return Results.Forbid(OpenIddictError(Errors.InvalidGrant, "The authorization code or refresh token is no longer valid."),
-                [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
-
-        // A user whose Volvo ID sign-in ended, or who is no longer allowed, signs in again.
-        var (email, signedIn) = await users.FindAsync(userId, context.RequestAborted);
-        if (!signedIn || !policy.IsAllowed(userId, email))
-            return Results.Forbid(OpenIddictError(Errors.InvalidGrant, "Sign in again."),
-                [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
-
-        var identity = new ClaimsIdentity(result.Principal!.Claims, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme, Claims.Subject, Claims.Role);
-        identity.SetClaim(Claims.Email, email);
-        identity.SetDestinations(_ => [Destinations.AccessToken]);
-        return Results.SignIn(new ClaimsPrincipal(identity), authenticationScheme: OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        var identity = new ClaimsIdentity(outcome.Where(c => c.Value.Length > 0), SignInScheme);
+        identity.SetClaim(RequestClaim, RequestHash(authorizeUrl[authorizeUrl.IndexOf('?')..]));
+        await context.SignInAsync(SignInScheme, new ClaimsPrincipal(identity));
+        return Results.Redirect(authorizeUrl);
     }
 
     // Helpers
 
-    private static AuthenticationProperties OpenIddictError(string error, string? description) => new(new Dictionary<string, string?>
+    /// <summary>Whether a request is part of a sign-in: registration, authorization, the Volvo ID callback or the token endpoint.</summary>
+    public static bool IsSignInPath(PathString path) =>
+        path == RegisterPath || path == AuthorizePath || path == VolvoCallbackPath || path == TokenPath;
+
+    /// <summary>Has OpenIddict send the client an error: to its redirect URI from /authorize, in the response from /token.</summary>
+    private static IResult Forbid(string error, string? description) => Results.Forbid(new AuthenticationProperties(new Dictionary<string, string?>
     {
         [OpenIddictServerAspNetCoreConstants.Properties.Error] = error,
         [OpenIddictServerAspNetCoreConstants.Properties.ErrorDescription] = description,
-    });
+    }), [OpenIddictServerAspNetCoreDefaults.AuthenticationScheme]);
 
     /// <summary>Identifies an authorization request by its query string, without keeping the query string in the cookie.</summary>
-    private static string RequestHash(string query) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(query)));
+    private static string RequestHash(string? query) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(query ?? string.Empty)));
 
     private static RazorComponentResult<ErrorPage> ErrorPage(string title, string message, int statusCode = StatusCodes.Status400BadRequest) =>
         new(new { Title = title, Message = message }) { StatusCode = statusCode };
-
-    private static ITimeLimitedDataProtector ConsentProtector(IDataProtectionProvider provider) =>
-        provider.CreateProtector("Volvo.MCP.Consent").ToTimeLimitedDataProtector();
-
-
-    private static ITimeLimitedDataProtector OutcomeProtector(IDataProtectionProvider provider) =>
-        provider.CreateProtector("Volvo.MCP.SignInOutcome").ToTimeLimitedDataProtector();
 }

@@ -83,4 +83,21 @@ public sealed class PerUserTests
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, third.StatusCode);
     }
+
+    [Fact]
+    public async Task Sign_in_requests_are_rate_limited_per_address_including_those_OpenIddict_answers()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+        var form = new Dictionary<string, string> { ["grant_type"] = "refresh_token", ["client_id"] = "unknown", ["refresh_token"] = "invalid" };
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 31; i++)
+        {
+            using var response = await server.TokenAsync(form);
+            statuses.Add(response.StatusCode);
+        }
+
+        Assert.DoesNotContain(HttpStatusCode.TooManyRequests, statuses[..30]);
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[30]);
+    }
 }

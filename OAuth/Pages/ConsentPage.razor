@@ -6,8 +6,10 @@
     <p class="muted">The name is chosen by the client itself and is not verified. After you continue, you will be sent to
     <code>@RedirectUri</code>. Only continue if you started this connection yourself.</p>
     <form method="post" action="@ActionUrl">
-        <input type="hidden" name="request" value="@ProtectedRequest">
-        <input type="hidden" name="@AntiforgeryFieldName" value="@AntiforgeryToken">
+        @foreach (var (name, value) in Fields)
+        {
+            <input type="hidden" name="@name" value="@value">
+        }
         <div class="actions">
             <button class="primary" type="submit" name="decision" value="approve">Continue to Volvo ID</button>
             <button type="submit" name="decision" value="deny">Cancel</button>
@@ -22,12 +24,8 @@
 
     [Parameter, EditorRequired] public required string ActionUrl { get; set; }
 
-    /// <summary>The authorization request, encrypted, so the form carries it back unchanged.</summary>
-    [Parameter, EditorRequired] public required string ProtectedRequest { get; set; }
-
-    [Parameter, EditorRequired] public required string AntiforgeryFieldName { get; set; }
-
-    [Parameter, EditorRequired] public required string AntiforgeryToken { get; set; }
+    /// <summary>The authorization request's parameters and the antiforgery token, which the form posts back.</summary>
+    [Parameter, EditorRequired] public required IReadOnlyList<KeyValuePair<string, string>> Fields { get; set; }
 
     private string Name => string.IsNullOrWhiteSpace(ClientName) ? "An MCP client" : ClientName.Trim();
 }

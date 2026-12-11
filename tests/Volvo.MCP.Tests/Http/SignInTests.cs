@@ -112,8 +112,7 @@ public sealed class SignInTests
         var clientId = await server.RegisterClientAsync();
         var fields = await server.OpenConsentAsync(HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier()));
 
-        using var cancelled = await server.SubmitConsentAsync(fields, "deny");
-        using var response = await server.FollowAsync(cancelled);
+        using var response = await server.SubmitConsentAsync(fields, "deny");
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var location = response.Headers.Location!;
@@ -140,6 +139,35 @@ public sealed class SignInTests
         Assert.StartsWith(HttpServerHarness.ClientRedirectUri, response.Headers.Location!.ToString());
         Assert.Equal("access_denied", query["error"]);
         Assert.Equal("client-state", query["state"]);
+    }
+
+    [Fact]
+    public async Task A_changed_consent_form_is_validated_again()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+        var clientId = await server.RegisterClientAsync();
+        var fields = await server.OpenConsentAsync(HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier()));
+        fields["redirect_uri"] = "https://attacker.example/callback";
+
+        using var response = await server.SubmitConsentAsync(fields);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task A_sign_in_only_finishes_the_request_it_was_for()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+        var clientId = await server.RegisterClientAsync();
+        var fields = await server.OpenConsentAsync(HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier()));
+        using var toVolvo = await server.SubmitConsentAsync(fields);
+        using var signedIn = await server.ReturnFromVolvoAsync(toVolvo.Headers.Location!, "user-1");
+        Assert.Equal(HttpStatusCode.Redirect, signedIn.StatusCode);
+
+        // With the sign-in cookie, another request, even from the same client, gets the consent page instead of a code.
+        var other = HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier(), state: "other-state");
+        Assert.NotEmpty(await server.OpenConsentAsync(other));
     }
 
     [Fact]

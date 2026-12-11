@@ -109,9 +109,9 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         return HiddenInput().Matches(html).ToDictionary(m => WebUtility.HtmlDecode(m.Groups["name"].Value), m => WebUtility.HtmlDecode(m.Groups["value"].Value));
     }
 
-    /// <summary>Submits the consent form; returns the response (a redirect to Volvo ID, or back to /authorize when cancelled).</summary>
+    /// <summary>Submits the consent form; returns the response (a redirect to Volvo ID, or to the client when cancelled).</summary>
     public Task<HttpResponseMessage> SubmitConsentAsync(Dictionary<string, string> fields, string decision = "approve") =>
-        SendAsync(HttpMethod.Post, "/authorize/consent", new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["decision"] = decision }));
+        SendAsync(HttpMethod.Post, "/authorize", new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["decision"] = decision }));
 
     /// <summary>Follows a redirect back to this server, as the browser would; returns the next response.</summary>
     public async Task<HttpResponseMessage> FollowAsync(HttpResponseMessage redirect)

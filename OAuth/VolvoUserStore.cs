@@ -30,14 +30,6 @@ internal sealed class VolvoUserStore(
                 """, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>The user's email, or <see langword="null"/> in <c>Email</c>; <see langword="null"/> when the user is not signed in.</summary>
-    public async Task<(string? Email, bool SignedIn)> FindAsync(string userId, CancellationToken cancellationToken)
-    {
-        await using var context = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        var user = await context.VolvoUsers.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == userId, cancellationToken).ConfigureAwait(false);
-        return (user?.Email, user is not null);
-    }
-
     public async Task<string?> GetAsync(string userId, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);

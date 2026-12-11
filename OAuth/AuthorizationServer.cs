@@ -1,4 +1,6 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -67,7 +69,6 @@ internal static class AuthorizationServer
 
                 options.UseAspNetCore()
                     .EnableAuthorizationEndpointPassthrough()
-                    .EnableTokenEndpointPassthrough()
                     .EnableStatusCodePagesIntegration();
 
                 options.AddEventHandler<OpenIddictServerEvents.HandleConfigurationRequestContext>(handler =>
@@ -130,6 +131,19 @@ internal static class AuthorizationServer
             foreach (var resource in Resources(server.Value))
                 options.Audiences.Add(resource);
         });
+
+        // Carries a finished Volvo ID sign-in back to /authorize (see OAuthEndpoints).
+        services.AddAuthentication().AddCookie(OAuthEndpoints.SignInScheme, options =>
+        {
+            options.Cookie.Name = "volvo_sign_in";
+            options.Cookie.Path = OAuthEndpoints.AuthorizePath;
+            options.Cookie.SameSite = SameSiteMode.Lax;
+            options.Cookie.IsEssential = true;
+            options.ExpireTimeSpan = OAuthEndpoints.SignInLifetime;
+            options.SlidingExpiration = false;
+        });
+        services.AddOptions<CookieAuthenticationOptions>(OAuthEndpoints.SignInScheme).Configure<IOptions<VolvoHttpOptions>>((options, server) =>
+            options.Cookie.SecurePolicy = server.Value.UsesHttps ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest);
 
         services.AddSingleton<McpClientSignIns>();
         services.AddHostedService<Pruning>();

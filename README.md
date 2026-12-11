@@ -102,7 +102,8 @@ and brokers the sign-in to Volvo ID:
 2. The client registers itself and opens `/authorize` in the browser. The user sees a consent page naming the
    client, and approves it.
 3. The server sends the user to Volvo ID with **your** application's client id, and Volvo ID sends them back to
-   `/oauth/volvo/callback`.
+   `/oauth/volvo/callback`. OpenIddict's client handles this sign-in: state, nonce, PKCE, the code exchange and the
+   check of Volvo ID's identity token.
 4. The server stores the user's Volvo refresh token (encrypted), sends the browser back to `/authorize`, and gives
    the client its **own** tokens. MCP clients never see Volvo tokens.
 
@@ -150,7 +151,7 @@ In `appsettings.json` (or overridden as described under [Configuration](#configu
 | `Volvo:Http:DataPath` | no | Folder for the database and the encryption keys. Defaults to `~/.volvo-mcp` (`/data` in the container). |
 | `Volvo:Http:RequestsPerMinute` | no | Most MCP requests per user per minute. Defaults to 60. |
 | `Volvo:Http:Scopes` | no | Space-separated scopes to ask for at sign-in. Must include `openid`. Add `email` to list email addresses in `Volvo:Http:AllowedUsers`. |
-| `Volvo:Http:AuthorizationEndpoint` | no | Volvo ID authorization endpoint. Defaults to `https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/auth`. |
+| `Volvo:Http:VolvoIdIssuer` | no | Volvo ID's issuer; its endpoints and signing keys come from its discovery document. Defaults to `https://auth.volvocars.com/realms/volvocars`. Replaces `Volvo:Http:AuthorizationEndpoint`. |
 | `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS` | no | Where the server listens (environment variables). The container listens on port 8080. |
 
 \* With neither set, nobody can sign in. To allow yourself, sign in once: the page that refuses you shows your user
@@ -172,7 +173,8 @@ docker run -d --name volvo-mcp -p 127.0.0.1:8080:8080 -v volvo-mcp:/data -v "$PW
 This mounts your own `appsettings.json` over the one in the image. You can also leave it out and pass each setting
 as an environment variable instead, e.g. `-e Volvo__ApiKey=... -e Volvo__Http__PublicUrl=https://volvo.example.com`.
 
-Put a reverse proxy that terminates HTTPS in front of it (Caddy, nginx, Traefik or a cloud load balancer). `/healthz`
+Put a reverse proxy that terminates HTTPS in front of it (Caddy, nginx, Traefik or a cloud load balancer). The server
+answers as `Volvo:Http:PublicUrl` whatever address the proxy forwards to, so no forwarded headers are needed. `/healthz`
 answers `ok` for health checks. Then add `https://volvo.example.com/mcp` to your MCP client as a remote server (in
 Claude, as a custom connector); the client handles the sign-in.
 

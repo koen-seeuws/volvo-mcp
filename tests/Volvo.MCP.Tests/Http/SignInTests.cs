@@ -59,6 +59,17 @@ public sealed class SignInTests
     }
 
     [Fact]
+    public async Task The_Volvo_callback_works_behind_a_reverse_proxy()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+        server.CallbackBase = "http://volvo-mcp.internal:8080";
+
+        var tokens = await server.GetTokensAsync();
+
+        Assert.False(string.IsNullOrEmpty(tokens.GetProperty("access_token").GetString()));
+    }
+
+    [Fact]
     public async Task An_MCP_client_signs_in_and_its_tool_calls_use_the_users_own_Volvo_token()
     {
         await using var server = await HttpServerHarness.StartAsync();
@@ -111,6 +122,24 @@ public sealed class SignInTests
         Assert.Equal("access_denied", query["error"]);
         Assert.Equal("client-state", query["state"]);
         Assert.Empty(server.Volvo.TokenRequests);
+    }
+
+    [Fact]
+    public async Task Declining_at_Volvo_ID_sends_access_denied_back_to_the_client()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+        var clientId = await server.RegisterClientAsync();
+        var fields = await server.OpenConsentAsync(HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier()));
+        using var toVolvo = await server.SubmitConsentAsync(fields);
+
+        using var declined = await server.ReturnErrorFromVolvoAsync(toVolvo.Headers.Location!, "access_denied");
+        using var response = await server.FollowAsync(declined);
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        var query = QueryHelpers.ParseQuery(response.Headers.Location!.Query);
+        Assert.StartsWith(HttpServerHarness.ClientRedirectUri, response.Headers.Location!.ToString());
+        Assert.Equal("access_denied", query["error"]);
+        Assert.Equal("client-state", query["state"]);
     }
 
     [Fact]
@@ -284,6 +313,7 @@ public sealed class SignInTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(response.Headers.Location);
+        Assert.Equal("DENY", response.Headers.GetValues("X-Frame-Options").Single());
     }
 
     [Theory]

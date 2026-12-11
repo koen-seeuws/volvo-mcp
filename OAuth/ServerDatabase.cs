@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Data.Sqlite;
@@ -67,14 +65,6 @@ internal static class ServerDatabase
         services.AddSingleton<IStartupFilter, Migrator>();
     }
 
-    /// <summary>A new random secret, URL-safe.</summary>
-    public static string NewSecret() => Base64Url(RandomNumberGenerator.GetBytes(32));
-
-    /// <summary>A SHA-256 hash of a value, to compare it without keeping it.</summary>
-    public static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
-
-    public static string Base64Url(ReadOnlySpan<byte> bytes) =>
-        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     /// <summary>Creates or upgrades the database before the server takes requests.</summary>
     private sealed class Migrator(IServiceProvider services, IOptions<VolvoHttpOptions> options, ILogger<Migrator> logger) : IStartupFilter

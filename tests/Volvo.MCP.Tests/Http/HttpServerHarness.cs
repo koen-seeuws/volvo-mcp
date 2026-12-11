@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -26,6 +27,9 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
 
     public FakeVolvo Volvo { get; } = new();
 
+    /// <summary>Where the browser's requests arrive: the public URL, or, behind a reverse proxy, an internal address.</summary>
+    public string CallbackBase { get; set; } = PublicUrl;
+
     /// <summary>A client of the server; it does not follow redirects.</summary>
     public HttpClient Client { get; private set; } = null!;
 
@@ -40,7 +44,7 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
             "--Volvo:ClientId=volvo-client",
             "--Volvo:ClientSecret=volvo-secret",
             $"--Volvo:TokenEndpoint={FakeVolvo.TokenEndpoint}",
-            $"--Volvo:Http:AuthorizationEndpoint={FakeVolvo.AuthorizationEndpoint}",
+            $"--Volvo:Http:VolvoIdIssuer={FakeVolvo.Issuer}",
             $"--Volvo:BaseUrl={FakeVolvo.ApiBaseUrl}",
             // Whatever the local appsettings.json says, only the users a test names may sign in.
             .. extraArgs.Any(a => a.Contains("AllowAllUsers")) ? Array.Empty<string>() : ["--Volvo:Http:AllowAllUsers=false"],
@@ -52,7 +56,8 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
 
         var builder = HttpServer.CreateBuilder(args);
         builder.WebHost.UseTestServer();
-        builder.Services.ConfigureAll<HttpClientFactoryOptions>(options =>
+        // After OpenIddict's own HTTP client setup, so its requests to Volvo ID reach the fake too.
+        builder.Services.PostConfigureAll<HttpClientFactoryOptions>(options =>
             options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = harness.Volvo));
 
         harness._app = HttpServer.Build(builder);
@@ -79,9 +84,9 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         return (await ReadJsonAsync(response)).GetProperty("client_id").GetString()!;
     }
 
-    public static string NewVerifier() => Base64Url(RandomNumberGenerator.GetBytes(32));
+    public static string NewVerifier() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 
-    public static string Challenge(string verifier) => Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
+    public static string Challenge(string verifier) => Base64Url.EncodeToString(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)));
 
     public static string AuthorizeUrl(string clientId, string verifier, string redirectUri = ClientRedirectUri, string state = "client-state") =>
         QueryHelpers.AddQueryString("/authorize", new Dictionary<string, string?>
@@ -101,6 +106,7 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         using var response = await SendAsync(HttpMethod.Get, authorizeUrl);
         var html = await response.Content.ReadAsStringAsync();
         Assert.True(response.StatusCode == HttpStatusCode.OK, html);
+        Assert.Contains("default-src 'none'", response.Headers.GetValues("Content-Security-Policy").Single());
         return HiddenInput().Matches(html).ToDictionary(m => WebUtility.HtmlDecode(m.Groups["name"].Value), m => WebUtility.HtmlDecode(m.Groups["value"].Value));
     }
 
@@ -121,16 +127,27 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
     public Task<HttpResponseMessage> ReturnFromVolvoAsync(Uri volvoAuthorizeUrl, string userId)
     {
         var query = QueryHelpers.ParseQuery(volvoAuthorizeUrl.Query);
+        Assert.StartsWith(FakeVolvo.AuthorizationEndpoint + "?", volvoAuthorizeUrl.ToString());
         Assert.Equal("volvo-client", query["client_id"]);
         Assert.Equal(PublicUrl + "/oauth/volvo/callback", query["redirect_uri"]);
         Assert.Equal("S256", query["code_challenge_method"]);
         Assert.Subset(query["scope"].ToString().Split(' ').ToHashSet(), new HashSet<string> { "openid", "location:read" });
-        return SendAsync(HttpMethod.Get, QueryHelpers.AddQueryString("/oauth/volvo/callback", new Dictionary<string, string?>
+        return SendAsync(HttpMethod.Get, QueryHelpers.AddQueryString(CallbackBase + "/oauth/volvo/callback", new Dictionary<string, string?>
         {
-            ["code"] = $"code-for:{userId}",
+            ["code"] = $"code-for:{userId}:{query["nonce"]}",
             ["state"] = query["state"],
+            ["iss"] = FakeVolvo.Issuer,
         }));
     }
+
+    /// <summary>Plays Volvo ID refusing the sign-in with <paramref name="error"/>.</summary>
+    public Task<HttpResponseMessage> ReturnErrorFromVolvoAsync(Uri volvoAuthorizeUrl, string error) =>
+        SendAsync(HttpMethod.Get, QueryHelpers.AddQueryString("/oauth/volvo/callback", new Dictionary<string, string?>
+        {
+            ["error"] = error,
+            ["state"] = QueryHelpers.ParseQuery(volvoAuthorizeUrl.Query)["state"],
+            ["iss"] = FakeVolvo.Issuer,
+        }));
 
     /// <summary>The whole browser part of the sign-in; returns the URL the client is sent back to.</summary>
     public async Task<Uri> SignInAsync(string authorizeUrl, string userId = "user-1")
@@ -226,8 +243,6 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
     }
 
     private static StringContent Json(object value) => new(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");
-
-    private static string Base64Url(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
     [GeneratedRegex("""<input type="hidden" name="(?<name>[^"]+)" value="(?<value>[^"]*)"\s*/?>""")]
     private static partial Regex HiddenInput();

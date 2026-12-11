@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Volvo.MCP.Configuration;
 
-/// <summary>Warns about settings still set where earlier versions read them, before they moved to a transport's section.</summary>
+/// <summary>Warns about settings still set where earlier versions read them, before they moved to a transport's section or were replaced.</summary>
 internal static class MovedSettings
 {
     private static readonly (string From, string To)[] Moves =
@@ -13,7 +13,8 @@ internal static class MovedSettings
         ("Volvo:TokenCachePath", "Volvo:Stdio:TokenCachePath"),
         ("Volvo:Vin", "Volvo:Stdio:Vin"),
         ("Volvo:WallboxId", "Volvo:Stdio:WallboxId"),
-        ("Volvo:AuthorizationEndpoint", "Volvo:Http:AuthorizationEndpoint"),
+        ("Volvo:AuthorizationEndpoint", "Volvo:Http:VolvoIdIssuer"),
+        ("Volvo:Http:AuthorizationEndpoint", "Volvo:Http:VolvoIdIssuer"),
         ("Volvo:Scopes", "Volvo:Http:Scopes"),
     ];
 

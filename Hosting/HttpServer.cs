@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -24,6 +25,7 @@ using OpenIddict.Validation.AspNetCore;
 using Volvo.MCP.Authentication;
 using Volvo.MCP.Configuration;
 using Volvo.MCP.OAuth;
+using Volvo.MCP.OAuth.Pages;
 
 namespace Volvo.MCP.Hosting;
 
@@ -142,14 +144,47 @@ internal static class HttpServer
     {
         var app = builder.Build();
 
+        // Behind a reverse proxy the server sees an internal address, often over plain http. It always answers as its
+        // public URL: OpenIddict builds its metadata from the request, and checks that Volvo ID's callback arrives at
+        // exactly the redirect URI it sent.
+        if (Uri.TryCreate(app.Services.GetRequiredService<IOptions<VolvoHttpOptions>>().Value.Issuer, UriKind.Absolute, out var publicUrl))
+        {
+            var host = HostString.FromUriComponent(publicUrl);
+            app.Use((context, next) =>
+            {
+                context.Request.Scheme = publicUrl.Scheme;
+                context.Request.Host = host;
+                return next(context);
+            });
+        }
+
+        // The sign-in pages are never cached or framed, and load nothing but their own inline styles.
+        app.Use((context, next) =>
+        {
+            context.Response.OnStarting(() =>
+            {
+                if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
+                {
+                    var headers = context.Response.Headers;
+                    headers.CacheControl = "no-store";
+                    headers.XFrameOptions = "DENY";
+                    headers.ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+                    headers["Referrer-Policy"] = "no-referrer";
+                }
+                return Task.CompletedTask;
+            });
+            return next(context);
+        });
+
         // Errors OpenIddict cannot send back to the client, such as an unknown client or redirect URI, get a page.
         app.UseStatusCodePages(async (StatusCodeContext context) =>
         {
             if (context.HttpContext.GetOpenIddictServerResponse() is { Error: not null } response)
-                await HtmlPages.Error("This connection cannot continue",
-                        $"{response.ErrorDescription ?? response.Error} Remove the server from your MCP client and add it again if this keeps happening.",
-                        context.HttpContext.Response.StatusCode)
-                    .ExecuteAsync(context.HttpContext);
+                await new RazorComponentResult<ErrorPage>(new
+                {
+                    Title = "This connection cannot continue",
+                    Message = $"{response.ErrorDescription ?? response.Error} Remove the server from your MCP client and add it again if this keeps happening.",
+                }) { StatusCode = context.HttpContext.Response.StatusCode }.ExecuteAsync(context.HttpContext);
         });
 
         // An issuer with a path has its metadata at /.well-known/oauth-authorization-server/{path} (RFC 8414, section 3.1).

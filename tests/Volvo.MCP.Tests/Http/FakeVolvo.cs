@@ -1,19 +1,28 @@
+using System.Buffers.Text;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Volvo.MCP.Tests.Http;
 
 /// <summary>
-/// Stands in for Volvo ID (token endpoint) and the Volvo APIs. A sign-in code <c>code-for:{userId}</c>
-/// signs in that user; access tokens look like <c>volvo-access-{userId}-{n}</c>.
+/// Stands in for Volvo ID (discovery, keys and token endpoint) and the Volvo APIs. A sign-in code
+/// <c>code-for:{userId}:{nonce}</c> signs in that user; access tokens look like <c>volvo-access-{userId}-{n}</c>.
 /// </summary>
 internal sealed class FakeVolvo : HttpMessageHandler
 {
-    public const string TokenEndpoint = "https://volvoid.test/token";
-    public const string AuthorizationEndpoint = "https://volvoid.test/auth";
+    public const string Issuer = "https://volvoid.test";
+    public const string TokenEndpoint = Issuer + "/token";
+    public const string AuthorizationEndpoint = Issuer + "/auth";
+    private const string KeysEndpoint = Issuer + "/certs";
+
+    // One key for every test: creating an RSA key takes a while.
+    private static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "fake-volvo-id" };
     public const string ApiBaseUrl = "https://api.volvo.test/";
 
     private int _issued;
@@ -41,8 +50,37 @@ internal sealed class FakeVolvo : HttpMessageHandler
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Enqueue((request, body));
 
-        if (request.RequestUri!.ToString() == TokenEndpoint)
-            return Token(request, QueryHelpers.ParseQuery(body));
+        switch (request.RequestUri!.ToString())
+        {
+            case Issuer + "/.well-known/openid-configuration":
+                return Json(new Dictionary<string, object>
+                {
+                    ["issuer"] = Issuer,
+                    ["authorization_endpoint"] = AuthorizationEndpoint,
+                    ["token_endpoint"] = TokenEndpoint,
+                    ["jwks_uri"] = KeysEndpoint,
+                    ["response_types_supported"] = new[] { "code" },
+                    ["grant_types_supported"] = new[] { "authorization_code", "refresh_token" },
+                    ["code_challenge_methods_supported"] = new[] { "plain", "S256" },
+                    ["token_endpoint_auth_methods_supported"] = new[] { "client_secret_basic", "client_secret_post" },
+                    ["id_token_signing_alg_values_supported"] = new[] { "RS256" },
+                    ["subject_types_supported"] = new[] { "public" },
+                    ["authorization_response_iss_parameter_supported"] = true,
+                });
+
+            case KeysEndpoint:
+                var key = SigningKey.Rsa.ExportParameters(includePrivateParameters: false);
+                return Json(new
+                {
+                    keys = new[]
+                    {
+                        new { kty = "RSA", use = "sig", alg = "RS256", kid = SigningKey.KeyId, n = Base64Url.EncodeToString(key.Modulus), e = Base64Url.EncodeToString(key.Exponent) },
+                    },
+                });
+
+            case TokenEndpoint:
+                return Token(request, QueryHelpers.ParseQuery(body));
+        }
 
         var user = UserOf(request);
         if (user is null)
@@ -78,14 +116,16 @@ internal sealed class FakeVolvo : HttpMessageHandler
             return Json(new { error = "invalid_client" }, HttpStatusCode.Unauthorized);
 
         string user;
+        string? idToken = null;
         switch (form["grant_type"].ToString())
         {
             case "authorization_code":
-                var code = form["code"].ToString();
-                if (!code.StartsWith("code-for:") || form["redirect_uri"] != "https://volvo.test/oauth/volvo/callback" ||
+                var code = form["code"].ToString().Split(':');
+                if (code is not ["code-for", _, _] || form["redirect_uri"] != "https://volvo.test/oauth/volvo/callback" ||
                     string.IsNullOrEmpty(form["code_verifier"]))
                     return Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
-                user = code["code-for:".Length..];
+                user = code[1];
+                idToken = IdToken(user, nonce: code[2]);
                 break;
 
             case "refresh_token":
@@ -103,9 +143,10 @@ internal sealed class FakeVolvo : HttpMessageHandler
         return Json(new
         {
             access_token = $"volvo-access-{user}-{n}",
+            token_type = "Bearer",
             refresh_token = $"volvo-refresh-{user}-{n}",
             expires_in = AccessTokenLifetimeSeconds,
-            id_token = IdToken(user),
+            id_token = idToken,
         });
     }
 
@@ -117,11 +158,15 @@ internal sealed class FakeVolvo : HttpMessageHandler
         return token["volvo-access-".Length..token.LastIndexOf('-')];
     }
 
-    private static string IdToken(string user)
+    private static string IdToken(string user, string nonce) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
-        static string Part(object value) => Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(value)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        return $"{Part(new { alg = "RS256" })}.{Part(new { sub = user, email = $"{user}@example.test" })}.signature";
-    }
+        Issuer = Issuer,
+        Audience = "volvo-client",
+        IssuedAt = DateTime.UtcNow,
+        Expires = DateTime.UtcNow.AddMinutes(5),
+        Claims = new Dictionary<string, object> { ["sub"] = user, ["email"] = $"{user}@example.test", ["nonce"] = nonce },
+        SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256),
+    });
 
     private static HttpResponseMessage Json(object value, HttpStatusCode status = HttpStatusCode.OK) =>
         new(status) { Content = new StringContent(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json") };

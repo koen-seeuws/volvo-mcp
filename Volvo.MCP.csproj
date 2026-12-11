@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk.Razor">
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -28,6 +28,8 @@
         <PackageVersion>0.1.0-beta</PackageVersion>
         <PackageTags>AI; MCP; server; stdio; http</PackageTags>
         <Description>MCP server for the Volvo Cars Connected Vehicle, Energy, Energy Device and Location APIs.</Description>
+        <!-- The sign-in pages are Razor components with inline styles: there are no static web assets to serve. -->
+        <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
         <UserSecretsId>bdb57975-b302-48e0-97b7-452d91deda12</UserSecretsId>
     </PropertyGroup>
 

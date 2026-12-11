@@ -1,0 +1,33 @@
+@* Asks the user to approve an MCP client before they are sent to Volvo ID. *@
+<PageLayout Title="Connect to your Volvo">
+    <h1>Connect @Name to your Volvo?</h1>
+    <p><strong>@Name</strong> wants to use this server to read your car's status and location, and to send it
+    commands such as lock, unlock, climatisation and charging.</p>
+    <p class="muted">The name is chosen by the client itself and is not verified. After you continue, you will be sent to
+    <code>@RedirectUri</code>. Only continue if you started this connection yourself.</p>
+    <form method="post" action="@ActionUrl">
+        <input type="hidden" name="request" value="@ProtectedRequest">
+        <input type="hidden" name="@AntiforgeryFieldName" value="@AntiforgeryToken">
+        <div class="actions">
+            <button class="primary" type="submit" name="decision" value="approve">Continue to Volvo ID</button>
+            <button type="submit" name="decision" value="deny">Cancel</button>
+        </div>
+    </form>
+</PageLayout>
+
+@code {
+    [Parameter] public string? ClientName { get; set; }
+
+    [Parameter, EditorRequired] public required string RedirectUri { get; set; }
+
+    [Parameter, EditorRequired] public required string ActionUrl { get; set; }
+
+    /// <summary>The authorization request, encrypted, so the form carries it back unchanged.</summary>
+    [Parameter, EditorRequired] public required string ProtectedRequest { get; set; }
+
+    [Parameter, EditorRequired] public required string AntiforgeryFieldName { get; set; }
+
+    [Parameter, EditorRequired] public required string AntiforgeryToken { get; set; }
+
+    private string Name => string.IsNullOrWhiteSpace(ClientName) ? "An MCP client" : ClientName.Trim();
+}

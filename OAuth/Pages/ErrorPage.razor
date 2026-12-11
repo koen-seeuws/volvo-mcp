@@ -1,0 +1,12 @@
+@* A sign-in step that cannot go on, and cannot send the error back to the client. *@
+<PageLayout Title="@Title">
+    <h1>@Title</h1>
+    <p>@Message</p>
+    <p class="muted">You can close this window.</p>
+</PageLayout>
+
+@code {
+    [Parameter, EditorRequired] public required string Title { get; set; }
+
+    [Parameter, EditorRequired] public required string Message { get; set; }
+}

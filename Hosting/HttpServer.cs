@@ -67,6 +67,9 @@ internal static class HttpServer
         services.AddOptions<KeyManagementOptions>().Configure<IOptions<VolvoHttpOptions>>((keys, server) =>
             keys.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(Path.Combine(server.Value.DataPath!, "keys")), NullLoggerFactory.Instance));
 
+        // The sign-in pages are Razor components, rendered on the server only.
+        services.AddRazorComponents();
+
         services.AddAntiforgery(options =>
         {
             options.Cookie.Name = "volvo_mcp_antiforgery";

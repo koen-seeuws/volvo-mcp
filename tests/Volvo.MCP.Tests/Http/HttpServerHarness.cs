@@ -104,9 +104,18 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         return HiddenInput().Matches(html).ToDictionary(m => WebUtility.HtmlDecode(m.Groups["name"].Value), m => WebUtility.HtmlDecode(m.Groups["value"].Value));
     }
 
-    /// <summary>Submits the consent form; returns the response (a redirect to Volvo ID or back to the client).</summary>
+    /// <summary>Submits the consent form; returns the response (a redirect to Volvo ID, or back to /authorize when cancelled).</summary>
     public Task<HttpResponseMessage> SubmitConsentAsync(Dictionary<string, string> fields, string decision = "approve") =>
-        SendAsync(HttpMethod.Post, "/authorize", new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["decision"] = decision }));
+        SendAsync(HttpMethod.Post, "/authorize/consent", new FormUrlEncodedContent(new Dictionary<string, string>(fields) { ["decision"] = decision }));
+
+    /// <summary>Follows a redirect back to this server, as the browser would; returns the next response.</summary>
+    public async Task<HttpResponseMessage> FollowAsync(HttpResponseMessage redirect)
+    {
+        Assert.True(redirect.StatusCode == HttpStatusCode.Redirect, await redirect.Content.ReadAsStringAsync());
+        var location = redirect.Headers.Location!;
+        Assert.StartsWith(PublicUrl + "/", location.ToString());
+        return await SendAsync(HttpMethod.Get, location.PathAndQuery);
+    }
 
     /// <summary>Plays Volvo ID: sends the browser back to the server's callback, signed in as <paramref name="userId"/>.</summary>
     public Task<HttpResponseMessage> ReturnFromVolvoAsync(Uri volvoAuthorizeUrl, string userId)
@@ -129,7 +138,8 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         var fields = await OpenConsentAsync(authorizeUrl);
         using var toVolvo = await SubmitConsentAsync(fields);
         Assert.Equal(HttpStatusCode.Redirect, toVolvo.StatusCode);
-        using var back = await ReturnFromVolvoAsync(toVolvo.Headers.Location!, userId);
+        using var toAuthorize = await ReturnFromVolvoAsync(toVolvo.Headers.Location!, userId);
+        using var back = await FollowAsync(toAuthorize);
         Assert.True(back.StatusCode == HttpStatusCode.Redirect, await back.Content.ReadAsStringAsync());
         return back.Headers.Location!;
     }

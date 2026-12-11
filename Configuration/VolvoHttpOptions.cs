@@ -75,7 +75,7 @@ public sealed class VolvoHttpOptions
     public bool UsesHttps => Issuer.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The database file.</summary>
-    public string DatabasePath => Path.Combine(DataPath!, "server.db");
+    public string DatabasePath => Path.Combine(DataPath!, "volvo-mcp.db");
 
     /// <summary>Fills in the defaults for settings that are left empty.</summary>
     internal static void ApplyDefaults(VolvoHttpOptions options)

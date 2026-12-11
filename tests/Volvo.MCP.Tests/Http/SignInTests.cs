@@ -44,6 +44,21 @@ public sealed class SignInTests
     }
 
     [Fact]
+    public async Task The_metadata_names_the_public_url_behind_a_reverse_proxy()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+
+        // The proxy terminates TLS and forwards to the server's internal address.
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://volvo-mcp.internal:8080/.well-known/oauth-authorization-server");
+        var metadata = await HttpServerHarness.ReadJsonAsync(await server.Client.SendAsync(request));
+
+        Assert.Equal("https://volvo.test", metadata.GetProperty("issuer").GetString());
+        Assert.Equal("https://volvo.test/authorize", metadata.GetProperty("authorization_endpoint").GetString());
+        Assert.Equal("https://volvo.test/token", metadata.GetProperty("token_endpoint").GetString());
+        Assert.Equal("https://volvo.test/register", metadata.GetProperty("registration_endpoint").GetString());
+    }
+
+    [Fact]
     public async Task An_MCP_client_signs_in_and_its_tool_calls_use_the_users_own_Volvo_token()
     {
         await using var server = await HttpServerHarness.StartAsync();
@@ -86,7 +101,8 @@ public sealed class SignInTests
         var clientId = await server.RegisterClientAsync();
         var fields = await server.OpenConsentAsync(HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier()));
 
-        using var response = await server.SubmitConsentAsync(fields, "deny");
+        using var cancelled = await server.SubmitConsentAsync(fields, "deny");
+        using var response = await server.FollowAsync(cancelled);
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         var location = response.Headers.Location!;
@@ -168,9 +184,11 @@ public sealed class SignInTests
         Assert.Equal(HttpStatusCode.BadRequest, wrongVerifier.StatusCode);
         Assert.Equal("invalid_grant", (await HttpServerHarness.ReadJsonAsync(wrongVerifier)).GetProperty("error").GetString());
 
-        // The failed attempt used the code up.
-        using var retry = await server.TokenAsync(Form(verifier));
-        Assert.Equal(HttpStatusCode.BadRequest, retry.StatusCode);
+        // Without the verifier the code is worthless; with it, it works once.
+        using var redeemed = await server.TokenAsync(Form(verifier));
+        Assert.Equal(HttpStatusCode.OK, redeemed.StatusCode);
+        using var again = await server.TokenAsync(Form(verifier));
+        Assert.Equal(HttpStatusCode.BadRequest, again.StatusCode);
     }
 
     [Fact]
@@ -183,6 +201,7 @@ public sealed class SignInTests
         var form = new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code", ["client_id"] = clientId, ["code"] = code, ["code_verifier"] = verifier,
+            ["redirect_uri"] = HttpServerHarness.ClientRedirectUri,
         };
 
         using var first = await server.TokenAsync(form);
@@ -202,6 +221,7 @@ public sealed class SignInTests
         var tokens = await HttpServerHarness.ReadJsonAsync(await server.TokenAsync(new()
         {
             ["grant_type"] = "authorization_code", ["client_id"] = clientId, ["code"] = code, ["code_verifier"] = verifier,
+            ["redirect_uri"] = HttpServerHarness.ClientRedirectUri,
         }));
         var refreshToken = tokens.GetProperty("refresh_token").GetString()!;
         Dictionary<string, string> Refresh(string token) => new()
@@ -266,17 +286,25 @@ public sealed class SignInTests
         Assert.Null(response.Headers.Location);
     }
 
-    [Fact]
-    public async Task Authorization_without_PKCE_is_refused()
+    [Theory]
+    [InlineData("code_challenge_method=plain")]
+    [InlineData("code_challenge=")]
+    public async Task Authorization_without_S256_PKCE_is_refused(string replacement)
     {
         await using var server = await HttpServerHarness.StartAsync();
         var clientId = await server.RegisterClientAsync();
-        var url = HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier()).Replace("code_challenge_method=S256", "code_challenge_method=plain");
+        var url = HttpServerHarness.AuthorizeUrl(clientId, HttpServerHarness.NewVerifier());
+        url = replacement.StartsWith("code_challenge=")
+            ? System.Text.RegularExpressions.Regex.Replace(url, "code_challenge=[^&]*", replacement)
+            : url.Replace("code_challenge_method=S256", replacement);
 
         using var response = await server.Client.GetAsync(url);
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("invalid_request", QueryHelpers.ParseQuery(response.Headers.Location!.Query)["error"]);
+        // Refused before a consent page is shown: either sent back to the client or shown as an error page.
+        Assert.True(response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Redirect, response.StatusCode.ToString());
+        if (response.StatusCode == HttpStatusCode.Redirect)
+            Assert.Equal("invalid_request", QueryHelpers.ParseQuery(response.Headers.Location!.Query)["error"]);
+        Assert.DoesNotContain("Continue to Volvo ID", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

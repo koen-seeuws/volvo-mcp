@@ -14,7 +14,7 @@ namespace Volvo.MCP.OAuth;
 internal sealed class UserVolvoTokenSource(
     IVolvoUserContext user,
     VolvoUserStore users,
-    OAuthStore oauth,
+    McpClientSignIns mcpClients,
     VolvoIdClient volvoId,
     TimeProvider time,
     ILogger<UserVolvoTokenSource> logger) : IVolvoTokenSource
@@ -46,7 +46,7 @@ internal sealed class UserVolvoTokenSource(
             var refreshToken = await users.GetRefreshTokenAsync(userId, cancellationToken).ConfigureAwait(false);
             if (refreshToken is null)
             {
-                await oauth.RevokeUserAsync(userId, cancellationToken).ConfigureAwait(false);
+                await mcpClients.RevokeAsync(userId, cancellationToken).ConfigureAwait(false);
                 throw new VolvoAuthenticationException(SignInAgainMessage);
             }
 
@@ -60,7 +60,7 @@ internal sealed class UserVolvoTokenSource(
                 logger.LogWarning("Volvo ID no longer accepts the refresh token of user {UserId}; revoking their sign-in.", userId);
                 _accessTokens.TryRemove(userId, out _);
                 await users.DeleteAsync(userId, CancellationToken.None).ConfigureAwait(false);
-                await oauth.RevokeUserAsync(userId, CancellationToken.None).ConfigureAwait(false);
+                await mcpClients.RevokeAsync(userId, CancellationToken.None).ConfigureAwait(false);
                 throw new VolvoAuthenticationException(SignInAgainMessage);
             }
             catch (VolvoIdException ex)

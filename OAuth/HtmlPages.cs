@@ -8,11 +8,11 @@ namespace Volvo.MCP.OAuth;
 /// <summary>The few HTML pages of the sign-in flow: Razor components in <c>OAuth/Pages</c>, rendered on the server.</summary>
 internal static class HtmlPages
 {
-    public static IResult Consent(string actionUrl, OAuthClient client, string redirectUri, string protectedRequest,
+    public static IResult Consent(string actionUrl, string? clientName, string redirectUri, string protectedRequest,
         string antiforgeryFieldName, string antiforgeryToken) =>
         Page<ConsentPage>(StatusCodes.Status200OK, new()
         {
-            [nameof(ConsentPage.ClientName)] = client.ClientName,
+            [nameof(ConsentPage.ClientName)] = clientName,
             [nameof(ConsentPage.RedirectUri)] = redirectUri,
             [nameof(ConsentPage.ActionUrl)] = actionUrl,
             [nameof(ConsentPage.ProtectedRequest)] = protectedRequest,

@@ -95,15 +95,16 @@ afterwards uses that user's token.
 
 ### How the sign-in works
 
-The server is the OAuth authorization server for MCP clients, and brokers the sign-in to Volvo ID:
+The server is the OAuth authorization server for MCP clients, built on [OpenIddict](https://documentation.openiddict.com/),
+and brokers the sign-in to Volvo ID:
 
 1. The MCP client calls `/mcp` without a token and gets `401`, pointing it to the server's OAuth metadata.
 2. The client registers itself and opens `/authorize` in the browser. The user sees a consent page naming the
    client, and approves it.
 3. The server sends the user to Volvo ID with **your** application's client id, and Volvo ID sends them back to
    `/oauth/volvo/callback`.
-4. The server stores the user's Volvo refresh token (encrypted) and gives the client its **own** tokens. MCP clients
-   never see Volvo tokens.
+4. The server stores the user's Volvo refresh token (encrypted), sends the browser back to `/authorize`, and gives
+   the client its **own** tokens. MCP clients never see Volvo tokens.
 
 When Volvo ID stops accepting a user's refresh token, the server revokes that user's tokens, so their client starts
 a new sign-in on its own.
@@ -180,6 +181,8 @@ Claude, as a custom connector); the client handles the sign-in.
 - **Keep `/data` safe.** It holds the database and the keys that decrypt the stored Volvo refresh tokens; the keys are
   not encrypted at rest. Back it up: without the keys, everyone has to sign in again.
 - **Run one instance.** Tokens are kept in a SQLite file and refreshes are coordinated in memory.
+- **Upgrading from a version before OpenIddict?** The database is now `volvo-mcp.db`; the old `server.db` is no longer
+  read and can be deleted. Clients connected before have to be removed and added again in each MCP client.
 - **Every connection needs the user's approval.** Each client registers itself, so the consent page is the only
   thing standing between a link someone sends you and their client getting access to your car: read it before you
   continue.

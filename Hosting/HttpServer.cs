@@ -12,7 +12,6 @@ using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -59,13 +58,11 @@ internal static class HttpServer
         services.AddSingleton<IStartupFilter, ConfigurationReport>();
 
         // Who is calling: the user behind the MCP access token, and their Volvo ID token.
-        services.TryAddSingleton(TimeProvider.System);
         services.AddHttpContextAccessor();
         services.AddSingleton<IVolvoUserContext, HttpVolvoUserContext>();
         services.AddSingleton<VolvoUserStore>();
+        services.AddSingleton<IVolvoRefreshTokenStore>(provider => provider.GetRequiredService<VolvoUserStore>());
         services.AddSingleton<UserAccessPolicy>();
-        services.AddSingleton<UserVolvoTokenSource>();
-        services.AddSingleton<IVolvoTokenSource>(provider => provider.GetRequiredService<UserVolvoTokenSource>());
 
         // Data protection encrypts the stored Volvo refresh tokens and the sign-in state; keep its keys with the database.
         services.AddDataProtection().SetApplicationName("Volvo.MCP");

@@ -1,11 +1,17 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Volvo.MCP.Authentication;
 
 namespace Volvo.MCP.OAuth;
 
 /// <summary>Keeps the Volvo ID refresh token of every user who signed in, encrypted with ASP.NET Core data protection.</summary>
-internal sealed class VolvoUserStore(IDbContextFactory<ServerDbContext> contexts, IDataProtectionProvider dataProtection, TimeProvider time)
+internal sealed class VolvoUserStore(
+    IDbContextFactory<ServerDbContext> contexts, IDataProtectionProvider dataProtection, McpClientSignIns mcpClients, TimeProvider time)
+    : IVolvoRefreshTokenStore
 {
+    internal const string SignInAgainMessage =
+        "Your Volvo ID sign-in has expired or was withdrawn. Reconnect this server in your MCP client to sign in again.";
+
     private readonly IDataProtector _protector = dataProtection.CreateProtector("Volvo.MCP.VolvoRefreshToken");
 
     /// <summary>Saves a user's refresh token, keeping their email when <paramref name="email"/> is <see langword="null"/>.</summary>
@@ -32,7 +38,7 @@ internal sealed class VolvoUserStore(IDbContextFactory<ServerDbContext> contexts
         return (user?.Email, user is not null);
     }
 
-    public async Task<string?> GetRefreshTokenAsync(string userId, CancellationToken cancellationToken)
+    public async Task<string?> GetAsync(string userId, CancellationToken cancellationToken)
     {
         await using var context = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         var token = await context.VolvoUsers.Where(u => u.UserId == userId).Select(u => u.ProtectedRefreshToken)
@@ -40,9 +46,18 @@ internal sealed class VolvoUserStore(IDbContextFactory<ServerDbContext> contexts
         return token is null ? null : _protector.Unprotect(token);
     }
 
-    public async Task DeleteAsync(string userId, CancellationToken cancellationToken)
+    public Task SaveAsync(string userId, string refreshToken, CancellationToken cancellationToken) =>
+        SaveAsync(userId, null, refreshToken, cancellationToken);
+
+    /// <summary>
+    /// Forgets the user's refresh token and revokes every token their MCP clients hold, so the clients' next request
+    /// is refused and they start a new sign-in.
+    /// </summary>
+    public async Task<VolvoAuthenticationException> SignInEndedAsync(string userId, CancellationToken cancellationToken)
     {
-        await using var context = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
-        await context.VolvoUsers.Where(u => u.UserId == userId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await using (var context = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false))
+            await context.VolvoUsers.Where(u => u.UserId == userId).ExecuteDeleteAsync(cancellationToken).ConfigureAwait(false);
+        await mcpClients.RevokeAsync(userId, cancellationToken).ConfigureAwait(false);
+        return new VolvoAuthenticationException(SignInAgainMessage);
     }
 }

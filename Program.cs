@@ -6,4 +6,4 @@ using Volvo.MCP.Hosting;
 if (McpTransportSelector.Select(args) == McpTransport.Http)
     await HttpServer.Build(HttpServer.CreateBuilder(args)).RunAsync();
 else
-    await StdioServer.Build(args).RunAsync();
+    await StdioServer.Build(StdioServer.CreateBuilder(args)).RunAsync();

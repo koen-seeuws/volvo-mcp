@@ -56,7 +56,7 @@ whose vehicle you query:
 | `Volvo:Stdio:WallboxId` | no | Wallbox EVSE ID (shown on the document Volvo provides with the wallbox) used when a wallbox tool is called without one. |
 | `Volvo:Stdio:TokenCachePath` | no | Where the rotated refresh token is stored. Defaults to `~/.volvo-mcp/tokens.json`; set it to an empty string to keep it in memory only. |
 | `Volvo:BaseUrl` | no | Base URL of the APIs. Defaults to `https://api.volvocars.com/`. |
-| `Volvo:TokenEndpoint` | no | Volvo ID token endpoint. Defaults to `https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/token`. |
+| `Volvo:VolvoIdIssuer` | no | Volvo ID's issuer; its endpoints and signing keys come from its discovery document. Defaults to `https://auth.volvocars.com/realms/volvocars`. Replaces `Volvo:TokenEndpoint` and `Volvo:Http:VolvoIdIssuer`. |
 
 \* Set either `Volvo:Stdio:AccessToken`, or `Volvo:ClientId` + `Volvo:ClientSecret` + `Volvo:Stdio:RefreshToken`
 (optionally together with an access token). With the refresh settings the server refreshes the access token
@@ -79,7 +79,8 @@ whose id starts with `dc-` stop working after 31 January 2027. This server alrea
 1. On [your account](https://developer.volvocars.com/account/), create a new application. Its client id starts with
    `vid-dc-`, and it comes with a new VCC API key.
 2. Set `Volvo:ClientId`, `Volvo:ClientSecret` and `Volvo:ApiKey` to the new values. If you set
-   `Volvo:TokenEndpoint` or `Volvo:Http:AuthorizationEndpoint` to a `volvoid.eu.volvocars.com` address, remove them.
+   `Volvo:VolvoIdIssuer` (or the older `Volvo:TokenEndpoint` or `Volvo:Http:AuthorizationEndpoint`) to a
+   `volvoid.eu.volvocars.com` address, remove them.
 3. Sign in again, as tokens from the old client do not work with the new one:
    - **stdio:** get a new refresh token with the new client (authorization code flow with PKCE) and set
      `Volvo:Stdio:RefreshToken`. It replaces the one in the token cache.
@@ -151,7 +152,7 @@ In `appsettings.json` (or overridden as described under [Configuration](#configu
 | `Volvo:Http:DataPath` | no | Folder for the database and the encryption keys. Defaults to `~/.volvo-mcp` (`/data` in the container). |
 | `Volvo:Http:RequestsPerMinute` | no | Most MCP requests per user per minute. Defaults to 60. |
 | `Volvo:Http:Scopes` | no | Space-separated scopes to ask for at sign-in. Must include `openid`. Add `email` to list email addresses in `Volvo:Http:AllowedUsers`. |
-| `Volvo:Http:VolvoIdIssuer` | no | Volvo ID's issuer; its endpoints and signing keys come from its discovery document. Defaults to `https://auth.volvocars.com/realms/volvocars`. Replaces `Volvo:Http:AuthorizationEndpoint`. |
+| `Volvo:VolvoIdIssuer` | no | Volvo ID's issuer. Defaults to `https://auth.volvocars.com/realms/volvocars`. |
 | `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS` | no | Where the server listens (environment variables). The container listens on port 8080. |
 
 \* With neither set, nobody can sign in. To allow yourself, sign in once: the page that refuses you shows your user

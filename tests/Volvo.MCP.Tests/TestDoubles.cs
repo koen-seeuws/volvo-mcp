@@ -30,27 +30,20 @@ internal sealed class StubHttpMessageHandler(Func<SentRequest, HttpResponseMessa
         new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
 }
 
-/// <summary>Hands out clients that all send through the same handler.</summary>
-internal sealed class StubHttpClientFactory(HttpMessageHandler handler) : IHttpClientFactory
-{
-    public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
-}
-
-/// <summary>A token source that hands out a fixed sequence of tokens.</summary>
-internal sealed class FakeTokenSource(bool canReplace, params string[] tokens) : IVolvoTokenSource
+/// <summary>A token source that hands out a fixed sequence of tokens, moving on when one is rejected.</summary>
+internal sealed class FakeTokenSource(params string[] tokens) : IVolvoTokenSource
 {
     private int _index;
 
     public List<string> Invalidated { get; } = [];
 
-    public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult(tokens[Math.Min(_index, tokens.Length - 1)]);
+    public Task<string> GetAccessTokenAsync(CancellationToken cancellationToken = default) => _index < tokens.Length
+        ? Task.FromResult(tokens[_index])
+        : throw new VolvoAuthenticationException("No token left.");
 
-    public bool Invalidate(string rejectedToken)
+    public void Invalidate(string rejectedToken)
     {
         Invalidated.Add(rejectedToken);
-        if (canReplace)
-            _index++;
-        return canReplace;
+        _index++;
     }
 }

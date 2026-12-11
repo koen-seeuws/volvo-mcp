@@ -133,6 +133,8 @@ internal sealed class FakeVolvo : HttpMessageHandler
                 if (RejectRefreshTokens || !refresh.StartsWith("volvo-refresh-"))
                     return Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
                 user = refresh["volvo-refresh-".Length..refresh.LastIndexOf('-')];
+                // Like Keycloak, a refresh also renews the identity token, which keeps the nonce of the sign-in.
+                idToken = IdToken(user, nonce: "from-sign-in");
                 break;
 
             default:

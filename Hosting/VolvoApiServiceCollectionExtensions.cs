@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Volvo.MCP.Authentication;
 using Volvo.MCP.Configuration;
@@ -21,11 +22,13 @@ internal static class VolvoApiServiceCollectionExtensions
         // Only the stdio server binds Volvo:Stdio; over http these stay empty, as every user signs in themselves.
         services.AddOptions<VolvoStdioOptions>();
 
-        // Authentication: every Volvo API needs the VCC API key and a Volvo ID access token.
-        // Which token is used is up to the registered IVolvoTokenSource.
+        // Authentication: every Volvo API needs the VCC API key and a Volvo ID access token, refreshed through
+        // OpenIddict's client. Where each user's refresh token is kept is up to the registered IVolvoRefreshTokenStore.
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddVolvoId();
+        services.AddSingleton<VolvoTokenSource>();
+        services.AddSingleton<IVolvoTokenSource>(provider => provider.GetRequiredService<VolvoTokenSource>());
         services.AddTransient<VolvoAuthenticationHandler>();
-        services.AddHttpClient(VolvoApi.Authentication);
-        services.AddSingleton<VolvoIdClient>();
 
         // Volvo APIs
         AddVolvoApiClient(services, VolvoApi.ConnectedVehicle, VolvoApi.ConnectedVehiclePath);
@@ -51,5 +54,5 @@ internal static class VolvoApiServiceCollectionExtensions
                 client.BaseAddress = new Uri(new Uri(baseUrl.TrimEnd('/') + "/"), relativePath);
                 client.Timeout = TimeSpan.FromSeconds(60);
             })
-            .AddHttpMessageHandler<VolvoAuthenticationHandler>();
+            .AddVolvoAuthentication();
 }

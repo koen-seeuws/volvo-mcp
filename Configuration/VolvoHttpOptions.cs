@@ -11,8 +11,6 @@ public sealed class VolvoHttpOptions
 {
     public const string SectionName = "Volvo:Http";
 
-    public const string DefaultVolvoIdIssuer = "https://auth.volvocars.com/realms/volvocars";
-
     /// <summary>
     /// The scopes asked for when a user signs in: <c>openid</c> (to identify the user) and every scope the tools use.
     /// Not <c>email</c>, which Volvo ID only grants to applications that have it enabled: add it to
@@ -47,9 +45,6 @@ public sealed class VolvoHttpOptions
     /// <summary>Lets every Volvo ID user sign in. Each still only reaches their own cars.</summary>
     public bool AllowAllUsers { get; set; }
 
-    /// <summary>The Volvo ID issuer. Its endpoints and signing keys are read from its OpenID Connect discovery document.</summary>
-    public string VolvoIdIssuer { get; set; } = DefaultVolvoIdIssuer;
-
     /// <summary>Space-separated scopes asked for when a user signs in.</summary>
     public string Scopes { get; set; } = DefaultScopes;
 
@@ -80,8 +75,6 @@ public sealed class VolvoHttpOptions
     /// <summary>Fills in the defaults for settings that are left empty.</summary>
     internal static void ApplyDefaults(VolvoHttpOptions options)
     {
-        if (string.IsNullOrWhiteSpace(options.VolvoIdIssuer))
-            options.VolvoIdIssuer = DefaultVolvoIdIssuer;
         if (string.IsNullOrWhiteSpace(options.Scopes))
             options.Scopes = DefaultScopes;
         options.PublicUrl = string.IsNullOrWhiteSpace(options.PublicUrl) ? null : options.PublicUrl.Trim();
@@ -97,8 +90,8 @@ public sealed class VolvoHttpOptions
         if (!Uri.TryCreate(server.PublicUrl, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http") ||
             !string.IsNullOrEmpty(url.Query) || !string.IsNullOrEmpty(url.Fragment))
             yield return "Set Volvo:Http:PublicUrl to the server's public URL, such as https://volvo.example.com.";
-        if (!Uri.TryCreate(server.VolvoIdIssuer, UriKind.Absolute, out var volvoId) || volvoId.Scheme != "https")
-            yield return "Volvo:Http:VolvoIdIssuer must be the https URL of Volvo ID, such as " + DefaultVolvoIdIssuer + ".";
+        if (!Uri.TryCreate(volvo.VolvoIdIssuer, UriKind.Absolute, out var volvoId) || volvoId.Scheme != "https")
+            yield return "Volvo:VolvoIdIssuer must be the https URL of Volvo ID, such as " + VolvoOptions.DefaultVolvoIdIssuer + ".";
         if (string.IsNullOrWhiteSpace(volvo.ApiKey))
             yield return "Set Volvo:ApiKey to your application's VCC API key.";
         if (!volvo.HasClientCredentials)

@@ -289,7 +289,7 @@ internal static class OAuthEndpoints
         // which returns to /authorize with this request.
         var properties = new AuthenticationProperties(new Dictionary<string, string?>
         {
-            [OpenIddictClientAspNetCoreConstants.Properties.ProviderName] = AuthorizationServer.VolvoIdProvider,
+            [OpenIddictClientAspNetCoreConstants.Properties.ProviderName] = VolvoId.ProviderName,
         })
         {
             RedirectUri = server.Issuer + AuthorizePath + query,
@@ -301,7 +301,7 @@ internal static class OAuthEndpoints
 
     private static async Task<IResult> VolvoCallbackAsync(
         HttpContext context, IDataProtectionProvider dataProtection, IOptions<VolvoHttpOptions> serverOptions,
-        VolvoUserStore users, UserVolvoTokenSource tokenSource, UserAccessPolicy policy, TimeProvider time, ILoggerFactory loggers)
+        VolvoUserStore users, VolvoTokenSource tokenSource, UserAccessPolicy policy, ILoggerFactory loggers)
     {
         var server = serverOptions.Value;
         var logger = loggers.CreateLogger(typeof(OAuthEndpoints));
@@ -353,8 +353,7 @@ internal static class OAuthEndpoints
         var expiresAt = DateTimeOffset.TryParse(
             result.Properties.GetTokenValue(OpenIddictClientAspNetCoreConstants.Tokens.BackchannelAccessTokenExpirationDate),
             CultureInfo.InvariantCulture, out var expiry) ? expiry : (DateTimeOffset?)null;
-        tokenSource.Remember(userId, new VolvoIdTokens(accessToken, refreshToken,
-            expiresAt is { } at ? (int)(at - time.GetUtcNow()).TotalSeconds : null));
+        tokenSource.Remember(userId, accessToken, expiresAt);
         logger.LogInformation("Volvo ID user {UserId} signed in to connect an MCP client.", userId);
 
         return FinishAuthorization(context, dataProtection, server, authorizeQuery, new SignInOutcome(requestHash, userId, email, null, null));

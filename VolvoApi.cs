@@ -15,9 +15,6 @@ internal static class VolvoApi
     public const string Energy = nameof(Energy);
     public const string Location = nameof(Location);
 
-    /// <summary>Named client used to call the Volvo ID token endpoint.</summary>
-    public const string Authentication = nameof(Authentication);
-
     public const string ConnectedVehiclePath = "connected-vehicle/v2/";
     public const string EnergyDevicePath = "energy-device/v1/";
     public const string EnergyPath = "energy/v2/";

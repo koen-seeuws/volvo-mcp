@@ -13,7 +13,7 @@ public sealed class VolvoOptions
     public const string SectionName = "Volvo";
 
     public const string DefaultBaseUrl = "https://api.volvocars.com/";
-    public const string DefaultTokenEndpoint = "https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/token";
+    public const string DefaultVolvoIdIssuer = "https://auth.volvocars.com/realms/volvocars";
 
     /// <summary>Your application's VCC API key (<c>vcc-api-key</c> header).</summary>
     public string? ApiKey { get; set; }
@@ -26,8 +26,8 @@ public sealed class VolvoOptions
     /// <summary>OAuth2 client secret of your application.</summary>
     public string? ClientSecret { get; set; }
 
-    /// <summary>The Volvo ID token endpoint.</summary>
-    public string TokenEndpoint { get; set; } = DefaultTokenEndpoint;
+    /// <summary>The Volvo ID issuer. Its endpoints and signing keys are read from its OpenID Connect discovery document.</summary>
+    public string VolvoIdIssuer { get; set; } = DefaultVolvoIdIssuer;
 
     /// <summary>Base URL of the Volvo Cars APIs.</summary>
     public string BaseUrl { get; set; } = DefaultBaseUrl;
@@ -42,8 +42,8 @@ public sealed class VolvoOptions
         options.ClientId = NullIfEmpty(options.ClientId);
         options.ClientSecret = NullIfEmpty(options.ClientSecret);
 
-        if (string.IsNullOrWhiteSpace(options.TokenEndpoint))
-            options.TokenEndpoint = DefaultTokenEndpoint;
+        if (string.IsNullOrWhiteSpace(options.VolvoIdIssuer))
+            options.VolvoIdIssuer = DefaultVolvoIdIssuer;
         if (string.IsNullOrWhiteSpace(options.BaseUrl))
             options.BaseUrl = DefaultBaseUrl;
     }

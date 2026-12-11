@@ -10,5 +10,7 @@ internal interface IVolvoUserContext
 /// <summary>The stdio server's only user: the one configured in <c>appsettings.json</c>.</summary>
 internal sealed class ConfiguredVolvoUserContext : IVolvoUserContext
 {
-    public string UserId => "configured";
+    public const string Id = "configured";
+
+    public string UserId => Id;
 }

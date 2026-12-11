@@ -13,8 +13,10 @@ internal static class MovedSettings
         ("Volvo:TokenCachePath", "Volvo:Stdio:TokenCachePath"),
         ("Volvo:Vin", "Volvo:Stdio:Vin"),
         ("Volvo:WallboxId", "Volvo:Stdio:WallboxId"),
-        ("Volvo:AuthorizationEndpoint", "Volvo:Http:VolvoIdIssuer"),
-        ("Volvo:Http:AuthorizationEndpoint", "Volvo:Http:VolvoIdIssuer"),
+        ("Volvo:AuthorizationEndpoint", "Volvo:VolvoIdIssuer"),
+        ("Volvo:Http:AuthorizationEndpoint", "Volvo:VolvoIdIssuer"),
+        ("Volvo:Http:VolvoIdIssuer", "Volvo:VolvoIdIssuer"),
+        ("Volvo:TokenEndpoint", "Volvo:VolvoIdIssuer"),
         ("Volvo:Scopes", "Volvo:Http:Scopes"),
     ];
 

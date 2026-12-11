@@ -1,10 +1,8 @@
-using System.Security.Cryptography;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
 using OpenIddict.Abstractions;
 using OpenIddict.Client;
 using OpenIddict.Client.AspNetCore;
@@ -13,6 +11,7 @@ using OpenIddict.Core;
 using OpenIddict.EntityFrameworkCore.Models;
 using OpenIddict.Server;
 using OpenIddict.Validation;
+using Volvo.MCP.Authentication;
 using Volvo.MCP.Configuration;
 using static OpenIddict.Abstractions.OpenIddictConstants;
 
@@ -30,9 +29,6 @@ internal static class AuthorizationServer
 {
     /// <summary>The policy the MCP endpoint requires: a valid access token of a user who is still allowed.</summary>
     public const string McpUserPolicy = "mcp-user";
-
-    /// <summary>The name of the Volvo ID registration of OpenIddict's client.</summary>
-    public const string VolvoIdProvider = "VolvoId";
 
     public static void AddAuthorizationServer(this IServiceCollection services)
     {
@@ -81,14 +77,11 @@ internal static class AuthorizationServer
             })
             .AddClient(options =>
             {
-                // Signs users in with Volvo ID: state, nonce, PKCE, the code exchange and the identity token's signature.
+                // On top of refreshing Volvo tokens (see VolvoId), signs users in with Volvo ID: state, nonce, PKCE,
+                // the code exchange and the identity token's signature. Its state tokens are protected with data protection.
                 options.AllowAuthorizationCodeFlow();
                 options.SetRedirectionEndpointUris(OAuthEndpoints.VolvoCallbackPath);
-                // Its state tokens are protected with data protection; OpenIddict only needs a key to start.
                 options.UseDataProtection();
-                options.AddEphemeralEncryptionKey(SecurityAlgorithms.Aes256KW)
-                    .AddSigningKey(new SymmetricSecurityKey(RandomNumberGenerator.GetBytes(32)));
-                options.UseSystemNetHttp();
                 // Errors reach the callback too, so a user who declines at Volvo ID is sent back to their MCP client.
                 options.UseAspNetCore()
                     .EnableRedirectionEndpointPassthrough()
@@ -116,27 +109,15 @@ internal static class AuthorizationServer
                 options.Resources.Add(new Uri(resource));
             options.CodeChallengeMethods.Remove(CodeChallengeMethods.Plain);
         });
-        services.AddOptions<OpenIddictClientOptions>().Configure<IOptions<VolvoHttpOptions>, IOptions<VolvoOptions>>((options, server, volvo) =>
+        services.AddOptions<OpenIddictClientOptions>().Configure<IOptions<VolvoHttpOptions>>((options, server) =>
         {
             // Missing settings are reported at startup (see VolvoHttpOptions.Validate).
-            if (!Uri.TryCreate(server.Value.VolvoIdIssuer, UriKind.Absolute, out var issuer) ||
-                !Uri.TryCreate(server.Value.VolvoCallbackUrl, UriKind.Absolute, out var callback) || !volvo.Value.HasClientCredentials)
+            var registration = options.Registrations.SingleOrDefault(r => r.ProviderName == VolvoId.ProviderName);
+            if (registration is null || !Uri.TryCreate(server.Value.VolvoCallbackUrl, UriKind.Absolute, out var callback))
                 return;
 
-            var registration = new OpenIddictClientRegistration
-            {
-                ProviderName = VolvoIdProvider,
-                Issuer = issuer,
-                ClientId = volvo.Value.ClientId,
-                ClientSecret = volvo.Value.ClientSecret,
-                RedirectUri = callback,
-                ClientAuthenticationMethods = { ClientAuthenticationMethods.ClientSecretBasic },
-                // Volvo ID offers pushed authorization requests, which OpenIddict would otherwise use: keep the plain
-                // redirect that Volvo applications are known to work with.
-                DisablePushedAuthorizationRequests = true,
-            };
+            registration.RedirectUri = callback;
             registration.Scopes.UnionWith(server.Value.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-            options.Registrations.Add(registration);
         });
         // Requests arrive as the public URL (see HttpServer.Build): only a server whose public URL is http, such as one
         // on localhost, is let off the HTTPS requirement.

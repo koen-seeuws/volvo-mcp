@@ -1,8 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using Microsoft.Extensions.DependencyInjection;
-using Volvo.MCP.Authentication;
-using Volvo.MCP.Configuration;
+using Volvo.Api;
 
 namespace Volvo.MCP.Tests;
 
@@ -114,7 +113,7 @@ public sealed class VolvoAuthenticationHandlerTests
     {
         var services = new ServiceCollection();
         services.AddSingleton(tokens);
-        services.Configure<VolvoOptions>(options => options.ApiKey = apiKey);
+        services.Configure<VolvoApiOptions>(options => options.ApiKey = apiKey);
         services.AddTransient<VolvoAuthenticationHandler>();
         services.AddHttpClient("volvo").AddVolvoAuthentication().ConfigurePrimaryHttpMessageHandler(() => inner);
         return services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>().CreateClient("volvo");

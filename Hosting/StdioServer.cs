@@ -20,7 +20,7 @@ internal static class StdioServer
             ContentRootPath = AppContext.BaseDirectory,
         });
 
-        builder.Services.AddVolvoApis(builder.Configuration);
+        builder.Services.AddVolvo(builder.Configuration);
         builder.Services
             .AddOptions<VolvoStdioOptions>()
             .Bind(builder.Configuration.GetSection(VolvoStdioOptions.SectionName))
@@ -36,7 +36,8 @@ internal static class StdioServer
         builder.Services
             .AddMcpServer()
             .WithStdioServerTransport()
-            .WithToolsFromAssembly();
+            .WithToolsFromAssembly()
+            .WithVolvoErrors();
 
         return builder;
     }

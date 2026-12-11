@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using Volvo.MCP.Authentication;
 
 namespace Volvo.MCP.Tests;
 
@@ -23,7 +22,9 @@ internal sealed class StubHttpMessageHandler(Func<SentRequest, HttpResponseMessa
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         var sent = new SentRequest(request.Method, request.RequestUri, request.Headers.Authorization, request.Headers, body);
         Requests.Add(sent);
-        return respond(sent);
+        var response = respond(sent);
+        response.RequestMessage = request; // as a real handler does
+        return response;
     }
 
     public static HttpResponseMessage Json(string json, HttpStatusCode status = HttpStatusCode.OK) =>

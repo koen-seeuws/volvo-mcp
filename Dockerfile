@@ -9,6 +9,7 @@ WORKDIR /src
 RUN case "$TARGETARCH" in arm64) echo linux-arm64 ;; *) echo linux-x64 ;; esac > /tmp/rid
 
 COPY Volvo.MCP.csproj ./
+COPY Volvo.Api/Volvo.Api.csproj Volvo.Api/
 RUN dotnet restore Volvo.MCP.csproj -r "$(cat /tmp/rid)"
 
 COPY . .

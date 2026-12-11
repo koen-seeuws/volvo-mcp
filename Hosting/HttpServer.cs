@@ -47,7 +47,7 @@ internal static class HttpServer
         });
         var services = builder.Services;
 
-        services.AddVolvoApis(builder.Configuration);
+        services.AddVolvo(builder.Configuration);
 
         services
             .AddOptions<VolvoHttpOptions>()
@@ -125,7 +125,8 @@ internal static class HttpServer
         services
             .AddMcpServer()
             .WithHttpTransport(options => options.Stateless = true)
-            .WithToolsFromAssembly();
+            .WithToolsFromAssembly()
+            .WithVolvoErrors();
 
         return builder;
     }

@@ -283,6 +283,10 @@ Refer to the VS Code or Visual Studio documentation for more information on conf
 
 Once configured, ask your MCP client something like `Is my car locked?` or `How much charge does my EX30 have?`. It should call the matching tool on the `Volvo.MCP` server and show you the results.
 
+The Volvo API clients live in their own library, `Volvo.Api`: a service per API (Connected Vehicle, Energy, Energy
+Device and Location) with its models. It knows nothing about MCP or sign-in; the server registers it with
+`AddVolvoApi()` and gives it an `IVolvoTokenSource` for the access tokens.
+
 The unit tests in `tests/` need no Volvo account; run them with:
 
 ```bash

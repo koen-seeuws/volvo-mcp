@@ -1,8 +1,9 @@
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Http;
+using Volvo.Api;
 using Volvo.MCP.Authentication;
 using Volvo.MCP.Configuration;
-using Volvo.MCP.Services;
+using Volvo.MCP.Tools;
 
 namespace Volvo.MCP.Tests;
 
@@ -38,13 +39,17 @@ public sealed class DefaultVehicleResolverTests
         Assert.Contains("No vehicles", ex.Message);
     }
 
-    private static DefaultVehicleResolver Create(StubHttpMessageHandler handler, string? vin) =>
-        new(new BaseAddressClientFactory(handler), Options.Create(new VolvoOptions()), Options.Create(new VolvoStdioOptions { Vin = vin }),
-            new ConfiguredVolvoUserContext(), new MemoryCache(new MemoryCacheOptions()));
-
-    private sealed class BaseAddressClientFactory(HttpMessageHandler handler) : IHttpClientFactory
+    private static DefaultVehicleResolver Create(StubHttpMessageHandler handler, string? vin)
     {
-        public HttpClient CreateClient(string name) =>
-            new(handler, disposeHandler: false) { BaseAddress = new Uri("https://api.example.test/connected-vehicle/v2/") };
+        var services = new ServiceCollection();
+        services.AddVolvoApi();
+        services.Configure<VolvoApiOptions>(options => (options.ApiKey, options.BaseUrl) = ("api-key", "https://api.example.test"));
+        services.Configure<VolvoStdioOptions>(options => options.Vin = vin);
+        services.ConfigureAll<HttpClientFactoryOptions>(options => options.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = handler));
+        services.AddSingleton<IVolvoTokenSource>(new FakeTokenSource("token"));
+        services.AddSingleton<IVolvoUserContext, ConfiguredVolvoUserContext>();
+        services.AddMemoryCache();
+        services.AddScoped<DefaultVehicleResolver>();
+        return services.BuildServiceProvider().GetRequiredService<DefaultVehicleResolver>();
     }
 }

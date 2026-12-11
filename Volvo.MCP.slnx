@@ -2,5 +2,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/Volvo.MCP.Tests/Volvo.MCP.Tests.csproj" />
   </Folder>
+  <Project Path="Volvo.Api/Volvo.Api.csproj" />
   <Project Path="Volvo.MCP.csproj" />
 </Solution>

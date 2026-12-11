@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+using Volvo.Api.Authentication;
 using Volvo.MCP.Authentication;
 
 namespace Volvo.MCP.OAuth;

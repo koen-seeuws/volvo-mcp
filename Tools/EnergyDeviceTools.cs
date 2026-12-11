@@ -1,13 +1,15 @@
 using System.ComponentModel;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol;
 using ModelContextProtocol.Server;
-using Volvo.MCP.Models.EnergyDeviceModels;
-using Volvo.MCP.Services;
+using Volvo.Api.EnergyDevice;
+using Volvo.MCP.Configuration;
 
 namespace Volvo.MCP.Tools;
 
 /// <summary>Tools for the Volvo Energy Device API: Volvo wallboxes and their RFID tags.</summary>
 [McpServerToolType]
-internal class EnergyDeviceTools(EnergyDeviceService service)
+internal class EnergyDeviceTools(EnergyDeviceService service, IOptions<VolvoStdioOptions> stdio)
 {
     private const string WallboxIdDescription =
         "EVSE ID of the wallbox, as shown on the document Volvo provides to the wallbox owner. " +
@@ -29,7 +31,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description("RFID tag identifier.")] string token,
         CancellationToken cancellationToken = default)
     {
-        await service.AddIdTokenAsync(name, token, cancellationToken);
+        await service.AddIdTokenAsync(Required(name, nameof(name)), Required(token, nameof(token)), cancellationToken);
         return $"RFID tag '{token}' was registered as '{name}'.";
     }
 
@@ -41,7 +43,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description("New display name for the RFID tag.")] string name,
         CancellationToken cancellationToken = default)
     {
-        await service.RenameIdTokenAsync(token, name, cancellationToken);
+        await service.RenameIdTokenAsync(Required(token, nameof(token)), Required(name, nameof(name)), cancellationToken);
         return $"RFID tag '{token}' was renamed to '{name}'.";
     }
 
@@ -52,7 +54,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description("RFID tag identifier of the tag to remove.")] string token,
         CancellationToken cancellationToken = default)
     {
-        await service.DeleteIdTokenAsync(token, cancellationToken);
+        await service.DeleteIdTokenAsync(Required(token, nameof(token)), cancellationToken);
         return $"RFID tag '{token}' was removed.";
     }
 
@@ -62,7 +64,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
     public Task<WallboxOperationResult> StartRfidRead(
         [Description(WallboxIdDescription)] string? wallboxId = null,
         CancellationToken cancellationToken = default) =>
-        service.StartIdTokenReadAsync(wallboxId, cancellationToken);
+        service.StartIdTokenReadAsync(ResolveWallboxId(wallboxId), cancellationToken);
 
     // Wallbox
 
@@ -71,7 +73,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
     public Task<WallboxResponse> GetWallbox(
         [Description(WallboxIdDescription)] string? wallboxId = null,
         CancellationToken cancellationToken = default) =>
-        service.GetWallboxAsync(wallboxId, cancellationToken);
+        service.GetWallboxAsync(ResolveWallboxId(wallboxId), cancellationToken);
 
     [McpServerTool(Name = "start_wallbox_charging", Title = "Start wallbox charging", OpenWorld = true)]
     [Description("Starts charging on a Volvo wallbox and returns its charging state. " +
@@ -80,7 +82,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description(WallboxIdDescription)] string? wallboxId = null,
         [Description("RFID tag identifier to associate with this charging session (optional).")] string? idToken = null,
         CancellationToken cancellationToken = default) =>
-        service.StartChargingAsync(wallboxId, idToken, cancellationToken);
+        service.StartChargingAsync(ResolveWallboxId(wallboxId), Optional(idToken), cancellationToken);
 
     [McpServerTool(Name = "pause_wallbox_charging", Title = "Pause wallbox charging", OpenWorld = true)]
     [Description("Pauses charging on a Volvo wallbox and returns its charging state. " +
@@ -88,7 +90,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
     public Task<ChargingStateResponse> PauseCharging(
         [Description(WallboxIdDescription)] string? wallboxId = null,
         CancellationToken cancellationToken = default) =>
-        service.PauseChargingAsync(wallboxId, cancellationToken);
+        service.PauseChargingAsync(ResolveWallboxId(wallboxId), cancellationToken);
 
     [McpServerTool(Name = "get_wallbox_charging_sessions", Title = "Get wallbox charging sessions", ReadOnly = true, OpenWorld = true)]
     [Description("Lists the charging sessions of a Volvo wallbox in a period, with the energy charged per session. " +
@@ -102,7 +104,10 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
     {
         var to = end ?? DateTimeOffset.UtcNow;
         var from = start ?? to.AddDays(-30);
-        return service.GetChargingSessionsAsync(wallboxId, from, to, idToken, cancellationToken);
+        if (to < from)
+            throw new McpException("The end of the period must not be before its start.");
+
+        return service.GetChargingSessionsAsync(ResolveWallboxId(wallboxId), from, to, Optional(idToken), cancellationToken);
     }
 
     [McpServerTool(Name = "apply_wallbox_charging_schedule", Title = "Apply wallbox charging schedule", OpenWorld = true)]
@@ -117,6 +122,11 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description("Identifier for the schedule (optional); the API generates one when empty.")] string? scheduleId = null,
         CancellationToken cancellationToken = default)
     {
+        if (periods.Count == 0)
+            throw new McpException("A charging schedule needs at least one period.");
+        if (periods.Any(p => p.DurationMinutes <= 0))
+            throw new McpException("Every period of a charging schedule needs a positive duration.");
+
         var chargingPeriods = periods
             .Select(p => (ChargingPeriod)(unit == ChargingLimitUnit.Ampere
                 ? new AmperePeriod(p.Limit, TimeSpan.FromMinutes(p.DurationMinutes))
@@ -128,7 +138,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
             chargingPeriods,
             string.IsNullOrWhiteSpace(scheduleId) ? null : new ChargingScheduleId(scheduleId.Trim()));
 
-        return service.ApplyChargingScheduleAsync(wallboxId, request, cancellationToken);
+        return service.ApplyChargingScheduleAsync(ResolveWallboxId(wallboxId), request, cancellationToken);
     }
 
     [McpServerTool(Name = "set_wallbox_charging_current_limit", Title = "Set wallbox charging current limit", Idempotent = true, OpenWorld = true)]
@@ -137,7 +147,7 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description("Maximum charging current, in ampere.")] float limit,
         [Description(WallboxIdDescription)] string? wallboxId = null,
         CancellationToken cancellationToken = default) =>
-        service.SetChargingCurrentLimitAsync(wallboxId, limit, cancellationToken);
+        service.SetChargingCurrentLimitAsync(ResolveWallboxId(wallboxId), Limit(limit, "charging"), cancellationToken);
 
     [McpServerTool(Name = "set_wallbox_discharging_current_limit", Title = "Set wallbox discharging current limit", Idempotent = true, OpenWorld = true)]
     [Description("Sets the maximum discharging current of a Volvo wallbox (bidirectional charging), in ampere. " +
@@ -146,5 +156,20 @@ internal class EnergyDeviceTools(EnergyDeviceService service)
         [Description("Maximum discharging current, in ampere.")] float limit,
         [Description(WallboxIdDescription)] string? wallboxId = null,
         CancellationToken cancellationToken = default) =>
-        service.SetDischargingCurrentLimitAsync(wallboxId, limit, cancellationToken);
+        service.SetDischargingCurrentLimitAsync(ResolveWallboxId(wallboxId), Limit(limit, "discharging"), cancellationToken);
+
+    // Validation of the tool input
+
+    private string ResolveWallboxId(string? wallboxId) =>
+        Optional(wallboxId) ?? Optional(stdio.Value.WallboxId)
+        ?? throw new McpException("No wallbox ID was given. Pass the wallbox's EVSE ID, which is on the documents that came with the wallbox " +
+                                  "(when you run the server for yourself, you can also set Volvo:Stdio:WallboxId).");
+
+    private static float Limit(float limit, string kind) =>
+        limit >= 0 && float.IsFinite(limit) ? limit : throw new McpException($"The {kind} current limit must be a positive number of ampere.");
+
+    private static string Required(string value, string name) =>
+        Optional(value) ?? throw new McpException($"The {name} must not be empty.");
+
+    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 }

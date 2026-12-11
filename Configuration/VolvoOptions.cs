@@ -1,3 +1,5 @@
+using Volvo.Api;
+
 namespace Volvo.MCP.Configuration;
 
 /// <summary>
@@ -12,7 +14,6 @@ public sealed class VolvoOptions
 {
     public const string SectionName = "Volvo";
 
-    public const string DefaultBaseUrl = "https://api.volvocars.com/";
     public const string DefaultVolvoIdIssuer = "https://auth.volvocars.com/realms/volvocars";
 
     /// <summary>Your application's VCC API key (<c>vcc-api-key</c> header).</summary>
@@ -30,7 +31,7 @@ public sealed class VolvoOptions
     public string VolvoIdIssuer { get; set; } = DefaultVolvoIdIssuer;
 
     /// <summary>Base URL of the Volvo Cars APIs.</summary>
-    public string BaseUrl { get; set; } = DefaultBaseUrl;
+    public string BaseUrl { get; set; } = VolvoApiOptions.DefaultBaseUrl;
 
     /// <summary>Whether both client credentials are set.</summary>
     public bool HasClientCredentials => !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
@@ -45,7 +46,7 @@ public sealed class VolvoOptions
         if (string.IsNullOrWhiteSpace(options.VolvoIdIssuer))
             options.VolvoIdIssuer = DefaultVolvoIdIssuer;
         if (string.IsNullOrWhiteSpace(options.BaseUrl))
-            options.BaseUrl = DefaultBaseUrl;
+            options.BaseUrl = VolvoApiOptions.DefaultBaseUrl;
     }
 
     internal static string? NullIfEmpty(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();

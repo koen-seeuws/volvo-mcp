@@ -33,6 +33,20 @@ public sealed class PerUserTests
     }
 
     [Fact]
+    public async Task The_client_learns_why_a_Volvo_API_call_failed()
+    {
+        await using var server = await HttpServerHarness.StartAsync();
+        var token = (await server.GetTokensAsync()).GetProperty("access_token").GetString();
+
+        using var call = await server.McpAsync(token, "tools/call", Location("VIN9"));
+
+        var result = (await HttpServerHarness.ReadRpcAsync(call)).GetProperty("result");
+        Assert.True(result.GetProperty("isError").GetBoolean());
+        Assert.Contains("GET /location/v1/vehicles/VIN9/location failed: 404 Not Found. Check the identifier",
+            result.GetProperty("content")[0].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public async Task With_several_vehicles_a_call_without_VIN_lists_them()
     {
         await using var server = await HttpServerHarness.StartAsync();

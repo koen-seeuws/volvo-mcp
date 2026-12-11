@@ -50,6 +50,13 @@ internal sealed class FakeVolvo : HttpMessageHandler
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Enqueue((request, body));
 
+        var response = Answer(request, body);
+        response.RequestMessage = request; // as a real handler does
+        return response;
+    }
+
+    private HttpResponseMessage Answer(HttpRequestMessage request, string? body)
+    {
         switch (request.RequestUri!.ToString())
         {
             case Issuer + "/.well-known/openid-configuration":

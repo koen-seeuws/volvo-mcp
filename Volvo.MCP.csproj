@@ -6,8 +6,8 @@
         <OutputType>Exe</OutputType>
         <Nullable>enable</Nullable>
         <ImplicitUsings>enable</ImplicitUsings>
-        <!-- The test project lives below this folder; keep its files out of this project. -->
-        <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+        <!-- The library and the test project live below this folder; keep their files out of this project. -->
+        <DefaultItemExcludes>$(DefaultItemExcludes);Volvo.Api/**;tests/**</DefaultItemExcludes>
 
         <!-- Set up the NuGet package to be an MCP server -->
         <PackAsTool>true</PackAsTool>
@@ -62,7 +62,6 @@
           <PrivateAssets>all</PrivateAssets>
         </PackageReference>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.15" />
-        <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
         <PackageReference Include="ModelContextProtocol" Version="2.1.0" />
         <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.1.0" />
         <PackageReference Include="OpenIddict.AspNetCore" Version="7.10.1" />
@@ -75,10 +74,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <Folder Include="Models\ConnectedVehicleModels\" />
-      <Folder Include="Models\EnergyDeviceModels\" />
-      <Folder Include="Models\EnergyModels\" />
-      <Folder Include="Models\LocationModels\" />
+        <ProjectReference Include="Volvo.Api\Volvo.Api.csproj" />
     </ItemGroup>
 
 </Project>

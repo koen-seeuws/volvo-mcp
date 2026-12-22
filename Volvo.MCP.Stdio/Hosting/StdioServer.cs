@@ -1,8 +1,10 @@
+using System.Reflection;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using ModelContextProtocol.Protocol;
 using Volvo.MCP.Authentication;
 using Volvo.MCP.Configuration;
 
@@ -16,10 +18,21 @@ internal static class StdioServer
     {
         var builder = CreateHostBuilder(args);
         builder.Services
-            .AddMcpServer()
+            .AddMcpServer(options => options.ServerInfo = ServerInfo())
             .WithStdioServerTransport()
             .WithVolvoTools();
         return builder;
+    }
+
+    /// <summary>The server's name and package version; the default version leaves out a suffix such as <c>-beta</c>.</summary>
+    private static Implementation ServerInfo()
+    {
+        var assembly = typeof(StdioServer).Assembly;
+        return new Implementation
+        {
+            Name = assembly.GetName().Name!,
+            Version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion,
+        };
     }
 
     /// <summary>What the server and <see cref="StdioLogin"/> share: the settings, the token store and Volvo ID.</summary>

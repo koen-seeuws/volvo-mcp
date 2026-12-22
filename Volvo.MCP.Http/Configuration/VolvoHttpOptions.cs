@@ -1,3 +1,5 @@
+using Npgsql;
+
 namespace Volvo.MCP.Configuration;
 
 /// <summary>
@@ -24,7 +26,13 @@ public sealed class VolvoHttpOptions
     /// </summary>
     public string? PublicUrl { get; set; }
 
-    /// <summary>Folder for the database and the data protection keys. Defaults to <c>~/.volvo-mcp</c>.</summary>
+    /// <summary>
+    /// The PostgreSQL database, such as <c>Host=db.example.com;Database=volvo_mcp;Username=volvo_mcp;Password=…</c>.
+    /// Not used in Development, where the database is a SQLite file in <see cref="DataPath"/>.
+    /// </summary>
+    public string? ConnectionString { get; set; }
+
+    /// <summary>Folder for the SQLite database used in Development. Defaults to <c>~/.volvo-mcp</c>.</summary>
     public string? DataPath { get; set; }
 
     /// <summary>
@@ -60,7 +68,7 @@ public sealed class VolvoHttpOptions
     /// <summary>Whether cookies must be marked secure.</summary>
     public bool UsesHttps => Issuer.StartsWith("https://", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The database file.</summary>
+    /// <summary>The SQLite database file used in Development.</summary>
     public string DatabasePath => Path.Combine(DataPath!, "volvo-mcp.db");
 
     /// <summary>Fills in the defaults for settings that are left empty.</summary>
@@ -76,8 +84,12 @@ public sealed class VolvoHttpOptions
     }
 
     /// <summary>Checks the settings the http server cannot run without.</summary>
-    internal static IEnumerable<string> Validate(VolvoHttpOptions server, VolvoOptions volvo)
+    internal static IEnumerable<string> Validate(VolvoHttpOptions server, VolvoOptions volvo, bool isDevelopment)
     {
+        if (!isDevelopment && !IsPostgresConnectionString(server.ConnectionString))
+            yield return "Set Volvo:ConnectionString to a PostgreSQL database, such as " +
+                "Host=db.example.com;Database=volvo_mcp;Username=volvo_mcp;Password=... (not a postgres:// URL). " +
+                "Only the Development environment uses SQLite.";
         if (!Uri.TryCreate(server.PublicUrl, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http") ||
             !string.IsNullOrEmpty(url.Query) || !string.IsNullOrEmpty(url.Fragment))
             yield return "Set Volvo:PublicUrl to the server's public URL, such as https://volvo.example.com.";
@@ -94,5 +106,17 @@ public sealed class VolvoHttpOptions
                 "add email to Volvo:Scopes (your Volvo application must have it enabled) or list user ids instead.";
         if (server.RequestsPerMinute <= 0)
             yield return "Volvo:RequestsPerMinute must be a positive number.";
+    }
+
+    private static bool IsPostgresConnectionString(string? value)
+    {
+        try
+        {
+            return !string.IsNullOrWhiteSpace(new NpgsqlConnectionStringBuilder(value).Host);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 }

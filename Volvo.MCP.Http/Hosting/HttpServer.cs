@@ -4,17 +4,13 @@ using Microsoft.AspNetCore;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.DataProtection.KeyManagement;
-using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.AspNetCore.Authentication;
 using ModelContextProtocol.Authentication;
@@ -61,13 +57,12 @@ internal static class HttpServer
         services.AddHttpContextAccessor();
         services.AddSingleton<IVolvoUserContext, HttpVolvoUserContext>();
         services.AddSingleton<VolvoUserStore>();
-        services.AddSingleton<IVolvoRefreshTokenStore>(provider => provider.GetRequiredService<VolvoUserStore>());
+        services.AddSingleton<IVolvoTokenStore>(provider => provider.GetRequiredService<VolvoUserStore>());
         services.AddSingleton<UserAccessPolicy>();
 
-        // Data protection encrypts the stored Volvo refresh tokens and the sign-in state; keep its keys with the database.
-        services.AddDataProtection().SetApplicationName("Volvo.MCP");
-        services.AddOptions<KeyManagementOptions>().Configure<IOptions<VolvoHttpOptions>>((keys, server) =>
-            keys.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(Path.Combine(server.Value.DataPath!, "keys")), NullLoggerFactory.Instance));
+        // Data protection encrypts the stored Volvo tokens and the sign-in state; its keys are in the database, where
+        // every server that shares it finds them.
+        services.AddDataProtection().SetApplicationName("Volvo.MCP").PersistKeysToDbContext<ServerDbContext>();
 
         // The sign-in pages are Razor components, rendered on the server only.
         services.AddRazorComponents();
@@ -83,7 +78,7 @@ internal static class HttpServer
                 : Microsoft.AspNetCore.Http.CookieSecurePolicy.SameAsRequest);
 
         // The OAuth authorization server MCP clients sign in with; it also validates their access tokens.
-        services.AddAuthorizationServer();
+        services.AddAuthorizationServer(builder.Environment);
 
         // Access tokens are validated by OpenIddict; challenges point MCP clients to the protected resource metadata.
         services
@@ -214,7 +209,7 @@ internal static class HttpServer
     {
         public ValidateOptionsResult Validate(string? name, VolvoHttpOptions options)
         {
-            var problems = VolvoHttpOptions.Validate(options, volvo.Value).ToList();
+            var problems = VolvoHttpOptions.Validate(options, volvo.Value, environment.IsDevelopment()).ToList();
             return problems.Count == 0
                 ? ValidateOptionsResult.Success
                 : ValidateOptionsResult.Fail([Summary(), .. problems]);
@@ -228,13 +223,13 @@ internal static class HttpServer
 
     /// <summary>Logs, at startup, what is missing from the configuration and who may sign in.</summary>
     private sealed class ConfigurationReport(
-        IOptions<VolvoOptions> volvo, IOptionsMonitor<VolvoHttpOptions> server, IConfiguration configuration,
+        IOptions<VolvoOptions> volvo, IOptionsMonitor<VolvoHttpOptions> server, IHostEnvironment environment,
         ILogger<ConfigurationReport> logger) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next)
         {
             var settings = server.CurrentValue;
-            foreach (var problem in VolvoHttpOptions.Validate(settings, volvo.Value))
+            foreach (var problem in VolvoHttpOptions.Validate(settings, volvo.Value, environment.IsDevelopment()))
                 logger.LogCritical("{Problem}", problem);
 
             if (settings.AllowAllUsers)

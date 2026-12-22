@@ -32,9 +32,9 @@ internal static class AuthorizationServer
     /// <summary>The policy the MCP endpoint requires: a valid access token of a user who is still allowed.</summary>
     public const string McpUserPolicy = "mcp-user";
 
-    public static void AddAuthorizationServer(this IServiceCollection services)
+    public static void AddAuthorizationServer(this IServiceCollection services, IHostEnvironment environment)
     {
-        services.AddServerDatabase();
+        services.AddServerDatabase(environment);
 
         services.AddOpenIddict()
             .AddCore(options =>

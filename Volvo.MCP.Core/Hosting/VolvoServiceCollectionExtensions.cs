@@ -23,7 +23,7 @@ internal static class VolvoServiceCollectionExtensions
             .PostConfigure(VolvoOptions.ApplyDefaults);
 
         // Volvo APIs: every request needs the VCC API key and a Volvo ID access token, refreshed through OpenIddict's
-        // client. Where each user's refresh token is kept is up to the registered IVolvoRefreshTokenStore.
+        // client. Where each user's tokens are kept is up to the registered IVolvoTokenStore.
         services.AddVolvoApi();
         services.AddOptions<VolvoApiOptions>().Configure<IOptions<VolvoOptions>>((api, volvo) =>
         {

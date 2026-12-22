@@ -44,6 +44,18 @@ internal sealed class FakeVolvo : HttpMessageHandler
     /// <summary>When set, Volvo ID refuses refresh tokens with invalid_grant.</summary>
     public bool RejectRefreshTokens { get; set; }
 
+    /// <summary>How long Volvo ID takes to answer a token request.</summary>
+    public TimeSpan TokenDelay { get; set; }
+
+    /// <summary>Whether identity tokens name the user's email address, which they only do for applications that have it enabled.</summary>
+    public bool SendsEmail { get; set; } = true;
+
+    /// <summary>Access tokens the Volvo APIs no longer accept, although they have not expired.</summary>
+    public ConcurrentDictionary<string, bool> WithdrawnAccessTokens { get; } = new();
+
+    /// <summary>Refresh tokens that were used: Volvo ID rotates them, so each works once.</summary>
+    private readonly ConcurrentDictionary<string, bool> _usedRefreshTokens = new();
+
     public IEnumerable<HttpRequestMessage> ApiRequests => Requests.Select(r => r.Request).Where(r => r.RequestUri!.Host == "api.volvo.test");
 
     public IEnumerable<IDictionary<string, string>> TokenRequests => Requests
@@ -54,6 +66,8 @@ internal sealed class FakeVolvo : HttpMessageHandler
     {
         var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         Requests.Enqueue((request, body));
+        if (request.RequestUri!.ToString() == TokenEndpoint)
+            await Task.Delay(TokenDelay, cancellationToken);
 
         var response = Answer(request, body);
         response.RequestMessage = request; // as a real handler does
@@ -142,7 +156,7 @@ internal sealed class FakeVolvo : HttpMessageHandler
 
             case "refresh_token":
                 var refresh = form["refresh_token"].ToString();
-                if (RejectRefreshTokens || !refresh.StartsWith("volvo-refresh-"))
+                if (RejectRefreshTokens || !refresh.StartsWith("volvo-refresh-") || !_usedRefreshTokens.TryAdd(refresh, true))
                     return Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
                 user = refresh["volvo-refresh-".Length..refresh.LastIndexOf('-')];
                 // Like Keycloak, a refresh also renews the identity token, which keeps the nonce of the sign-in.
@@ -164,21 +178,23 @@ internal sealed class FakeVolvo : HttpMessageHandler
         });
     }
 
-    private static string? UserOf(HttpRequestMessage request)
+    private string? UserOf(HttpRequestMessage request)
     {
         var token = request.Headers.Authorization?.Parameter;
-        if (token is null || !token.StartsWith("volvo-access-") || !request.Headers.TryGetValues("vcc-api-key", out var keys) || keys.Single() != "api-key")
+        if (token is null || !token.StartsWith("volvo-access-") || WithdrawnAccessTokens.ContainsKey(token) || !request.Headers.TryGetValues("vcc-api-key", out var keys) || keys.Single() != "api-key")
             return null;
         return token["volvo-access-".Length..token.LastIndexOf('-')];
     }
 
-    private static string IdToken(string user, string nonce) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    private string IdToken(string user, string nonce) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = Issuer,
         Audience = "volvo-client",
         IssuedAt = DateTime.UtcNow,
         Expires = DateTime.UtcNow.AddMinutes(5),
-        Claims = new Dictionary<string, object> { ["sub"] = user, ["email"] = $"{user}@example.test", ["nonce"] = nonce },
+        Claims = SendsEmail
+            ? new Dictionary<string, object> { ["sub"] = user, ["email"] = $"{user}@example.test", ["nonce"] = nonce }
+            : new Dictionary<string, object> { ["sub"] = user, ["nonce"] = nonce },
         SigningCredentials = new SigningCredentials(SigningKey, SecurityAlgorithms.RsaSha256),
     });
 

@@ -52,7 +52,7 @@ internal static class StdioServer
             .PostConfigure(VolvoStdioOptions.ApplyDefaults);
         builder.Services.AddSingleton<IVolvoUserContext, ConfiguredVolvoUserContext>();
         builder.Services.AddSingleton<ConfiguredRefreshTokenStore>();
-        builder.Services.AddSingleton<IVolvoRefreshTokenStore>(provider => provider.GetRequiredService<ConfiguredRefreshTokenStore>());
+        builder.Services.AddSingleton<IVolvoTokenStore>(provider => provider.GetRequiredService<ConfiguredRefreshTokenStore>());
         // Only refresh tokens pass through OpenIddict's client here: it has no sign-in state to store.
         builder.Services.AddOpenIddict().AddClient(options => options.DisableTokenStorage());
 
@@ -67,7 +67,7 @@ internal static class StdioServer
 
         // A configured access token is used until the API rejects it.
         if (host.Services.GetRequiredService<IOptions<VolvoStdioOptions>>().Value.AccessToken is { } accessToken)
-            host.Services.GetRequiredService<VolvoTokenSource>().Remember(ConfiguredVolvoUserContext.Id, accessToken, DateTimeOffset.MaxValue);
+            host.Services.GetRequiredService<VolvoTokenSource>().Remember(ConfiguredVolvoUserContext.Id, new(accessToken, DateTimeOffset.MaxValue));
 
         return host;
     }

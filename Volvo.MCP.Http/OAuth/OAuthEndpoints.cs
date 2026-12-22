@@ -285,7 +285,7 @@ internal static class OAuthEndpoints
 
     private static async Task<IResult> VolvoCallbackAsync(
         HttpContext context, IOptions<VolvoHttpOptions> serverOptions, VolvoUserStore users, VolvoTokenSource tokenSource,
-        UserAccessPolicy policy, ILoggerFactory loggers)
+        UserAccessPolicy policy, TimeProvider time, ILoggerFactory loggers)
     {
         var server = serverOptions.Value;
         var logger = loggers.CreateLogger(typeof(OAuthEndpoints));
@@ -331,11 +331,12 @@ internal static class OAuthEndpoints
             return new RazorComponentResult<NotAllowedPage>(new { UserId = userId, Email = email }) { StatusCode = StatusCodes.Status403Forbidden };
         }
 
-        await users.SaveAsync(userId, email, refreshToken, context.RequestAborted);
         var expiresAt = DateTimeOffset.TryParse(
             result.Properties.GetTokenValue(OpenIddictClientAspNetCoreConstants.Tokens.BackchannelAccessTokenExpirationDate),
             CultureInfo.InvariantCulture, out var expiry) ? expiry : (DateTimeOffset?)null;
-        tokenSource.Remember(userId, accessToken, expiresAt);
+        var volvoToken = VolvoAccessToken.Create(accessToken, expiresAt, time);
+        await users.SaveAsync(userId, email, refreshToken, volvoToken, context.RequestAborted);
+        tokenSource.Remember(userId, volvoToken);
         logger.LogInformation("Volvo ID user {UserId} signed in to connect an MCP client.", userId);
 
         return await FinishAuthorizationAsync(context, target, [new(Claims.Subject, userId), new(Claims.Email, email ?? string.Empty)]);

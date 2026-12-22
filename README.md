@@ -175,7 +175,7 @@ and brokers the sign-in to Volvo ID:
 3. The server sends the user to Volvo ID with **your** application's client id, and Volvo ID sends them back to
    `/oauth/volvo/callback`. OpenIddict's client handles this sign-in: state, nonce, PKCE, the code exchange and the
    check of Volvo ID's identity token.
-4. The server stores the user's Volvo refresh token (encrypted), sends the browser back to `/authorize`, and gives
+4. The server stores the user's Volvo tokens (encrypted), sends the browser back to `/authorize`, and gives
    the client its **own** tokens. MCP clients never see Volvo tokens.
 
 When Volvo ID stops accepting a user's refresh token, the server revokes that user's tokens, so their client starts
@@ -203,6 +203,7 @@ In `appsettings.json` (or overridden as described under [Configuration](#configu
     "ClientId": "<your client id>",
     "ClientSecret": "<your client secret>",
     "PublicUrl": "https://volvo.example.com",
+    "ConnectionString": "Host=db.example.com;Database=volvo_mcp;Username=volvo_mcp;Password=<password>",
     "AllowedUsers": [ "<your Volvo ID user id>" ]
   }
 }
@@ -211,11 +212,11 @@ In `appsettings.json` (or overridden as described under [Configuration](#configu
 | Setting | Required | Description |
 | --- | --- | --- |
 | `Volvo:PublicUrl` | yes | The URL people reach the server at, such as `https://volvo.example.com`. Serve it at the root of a domain, over HTTPS. |
+| `Volvo:ConnectionString` | yes | The PostgreSQL database, as an [Npgsql connection string](https://www.npgsql.org/doc/connection-string-parameters.html) (not a `postgres://` URL). Add `SSL Mode=VerifyFull` when it is reached over a network you do not control. Not used in Development, which [uses SQLite](#the-http-servers-database). |
 | `Volvo:ApiKey` | yes | Your application's VCC API key. |
 | `Volvo:ClientId`, `Volvo:ClientSecret` | yes | Your application's OAuth2 credentials. |
 | `Volvo:AllowedUsers` | * | Volvo ID user ids (or email addresses, when `Volvo:Scopes` includes `email`) that may sign in. As environment variables: `Volvo__AllowedUsers__0`, `Volvo__AllowedUsers__1`, … |
 | `Volvo:AllowAllUsers` | * | `true` lets every Volvo ID user sign in. They only reach their own cars, but use your API key's quota. |
-| `Volvo:DataPath` | no | Folder for the database and the encryption keys. Defaults to `~/.volvo-mcp` (`/data` in the container). |
 | `Volvo:RequestsPerMinute` | no | Most MCP requests per user per minute. Defaults to 60. |
 | `Volvo:Scopes` | no | Space-separated scopes to ask for at sign-in. Must include `openid`. Add `email` to list email addresses in `Volvo:AllowedUsers`. |
 | `Volvo:VolvoIdIssuer` | no | Volvo ID's issuer. Defaults to `https://auth.volvocars.com/realms/volvocars`. |
@@ -228,16 +229,21 @@ The stdio server's `Vin` and `WallboxId` do not apply over http: a tool called w
 
 ### Run it with Docker
 
+The server needs an empty PostgreSQL database and a user that may create tables in it. It creates and upgrades its
+tables when it starts. Two messages in the log are harmless: a failed query for `__EFMigrationsHistory` the first time,
+and `Cannot load library libgssapi_krb5.so.2`, which is only needed to sign in to PostgreSQL with Kerberos.
+
 ```bash
 docker build -t volvo-mcp .
 ```
 
 ```bash
-docker run -d --name volvo-mcp -p 127.0.0.1:8080:8080 -v volvo-mcp:/data -v "$PWD/appsettings.json:/app/appsettings.json:ro" volvo-mcp
+docker run -d --name volvo-mcp -p 127.0.0.1:8080:8080 -v "$PWD/appsettings.json:/app/appsettings.json:ro" volvo-mcp
 ```
 
 This mounts your own `appsettings.json` over the one in the image. You can also leave it out and pass each setting
 as an environment variable instead, e.g. `-e Volvo__ApiKey=... -e Volvo__PublicUrl=https://volvo.example.com`.
+In the connection string, `localhost` is the container itself: use the name or address of the database server.
 
 Put a reverse proxy that terminates HTTPS in front of it (Caddy, nginx, Traefik or a cloud load balancer). The server
 answers as `Volvo:PublicUrl` whatever address the proxy forwards to, so no forwarded headers are needed. `/healthz`
@@ -246,11 +252,12 @@ Claude, as a custom connector); the client handles the sign-in.
 
 ### Things to know
 
-- **Keep `/data` safe.** It holds the database and the keys that decrypt the stored Volvo refresh tokens; the keys are
-  not encrypted at rest. Back it up: without the keys, everyone has to sign in again.
-- **Run one instance.** Tokens are kept in a SQLite file and refreshes are coordinated in memory.
-- **Upgrading from a version before OpenIddict?** The database is now `volvo-mcp.db`; the old `server.db` is no longer
-  read and can be deleted. Clients connected before have to be removed and added again in each MCP client.
+- **Keep the database private.** It holds the Volvo tokens of everyone who signed in and also the keys that decrypt
+  them, which are not encrypted themselves. Back it up: without it, everyone has to sign in again.
+- **You can run several instances** with the same database and settings. They share sign-ins and Volvo access tokens,
+  and take turns refreshing them: Volvo ID accepts a refresh token only once. Rate limits count per instance.
+- **Upgrading from a version that kept its data in `/data`?** The server starts with an empty PostgreSQL database;
+  nothing is copied. Clients connected before have to be removed and added again in each MCP client.
 - **Every connection needs the user's approval.** Each client registers itself, so the consent page is the only
   thing standing between a link someone sends you and their client getting access to your car: read it before you
   continue.
@@ -314,6 +321,22 @@ Refer to the VS Code or Visual Studio documentation for more information on conf
 - [Use MCP servers in VS Code](https://code.visualstudio.com/docs/copilot/chat/mcp-servers)
 - [Use MCP servers in Visual Studio](https://learn.microsoft.com/visualstudio/ide/mcp-servers)
 
+### The http server's database
+
+In Development the http server needs no PostgreSQL: it keeps its data in a SQLite file, `volvo-mcp.db` in `~/.volvo-mcp`
+(or the folder in `Volvo:DataPath`). In every other environment, `Staging` included, it uses PostgreSQL.
+
+Each database has its own migrations. After changing the model in `ServerDatabase.cs`, add one for both; a test fails when
+one is missing. In `Volvo.MCP.Http`, with [`dotnet-ef`](https://learn.microsoft.com/ef/core/cli/dotnet) installed:
+
+```bash
+dotnet ef migrations add <Name> --context SqliteServerDbContext --output-dir OAuth/Migrations/Sqlite
+```
+
+```bash
+dotnet ef migrations add <Name> --context PostgresServerDbContext --output-dir OAuth/Migrations/Postgres
+```
+
 ## Testing the MCP Server
 
 Once configured, ask your MCP client something like `Is my car locked?` or `How much charge does my EX30 have?`. It should call the matching tool on the `Volvo.MCP` server and show you the results.
@@ -323,13 +346,14 @@ The repository has these projects:
 | Project | What it holds |
 | --- | --- |
 | `Volvo.MCP.Stdio` | The stdio server, packed as the `Volvo.MCP` dotnet tool. |
-| `Volvo.MCP.Http` | The http server: the sign-in with OpenIddict and its SQLite database. Built into the container image. |
+| `Volvo.MCP.Http` | The http server: the sign-in with OpenIddict and its database (PostgreSQL, or SQLite in Development). Built into the container image. |
 | `Volvo.MCP.Core` | What both servers share: the tools, picking the default vehicle, and refreshing Volvo ID tokens. |
 | `Volvo.Api` | A service per Volvo API (Connected Vehicle, Energy, Energy Device and Location) with its models. It knows nothing about MCP or sign-in; the servers register it with `AddVolvoApi()` and give it an `IVolvoTokenSource` for the access tokens. |
 | `Volvo.MCP.Stdio.Tests`, `Volvo.MCP.Http.Tests` | Tests for each server, against the same stand-in for Volvo ID and the Volvo APIs. |
 | `Volvo.MCP.Core.Tests` | Tests for what the servers share: `Volvo.MCP.Core` and `Volvo.Api`. |
 
-The tests need no Volvo account; run them with:
+The tests need no Volvo account. Those for PostgreSQL start it in Docker, and are skipped when Docker is not running.
+Run them with:
 
 ```bash
 dotnet test Volvo.MCP.slnx

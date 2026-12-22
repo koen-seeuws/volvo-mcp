@@ -2,10 +2,15 @@
 **/obj/
 *.Tests/
 .git/
+.github/
+.claude/
 .idea/
 .vs/
 .vscode/
+deploy/
+**/.DS_Store
 *.md
 !README.md
 Dockerfile
+.dockerignore
 **/appsettings.Development.json

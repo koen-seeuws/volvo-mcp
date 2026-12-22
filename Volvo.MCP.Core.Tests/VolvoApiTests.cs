@@ -6,7 +6,7 @@ using Volvo.Api;
 using Volvo.Api.ConnectedVehicle;
 using Volvo.Api.EnergyDevice;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Core.Tests;
 
 /// <summary>The requests the Volvo API services send, and how they report failures.</summary>
 public sealed class VolvoApiTests

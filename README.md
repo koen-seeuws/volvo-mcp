@@ -1,5 +1,9 @@
 # Volvo MCP Server
 
+<!-- mcp-name: io.github.koen-seeuws/volvo-mcp -->
+
+> This is an unofficial project. It is not affiliated with, endorsed by or supported by Volvo Cars.
+
 An [MCP](https://modelcontextprotocol.io/) server that exposes the [Volvo Cars APIs](https://developer.volvocars.com/apis/) as tools:
 
 | API | What it covers |
@@ -12,13 +16,65 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes the [Volvo Cars A
 There are two servers with the same tools:
 
 - **stdio** (`Volvo.MCP.Stdio`, the `Volvo.MCP` NuGet package): your MCP client starts the server on your machine.
-  It acts for one Volvo ID user, configured in `appsettings.json`.
+  It acts for one Volvo ID user: you. See [Quick start](#quick-start).
 - **http** (`Volvo.MCP.Http`, the container image): you host the server, and everyone who connects signs in with
   their own Volvo ID and only reaches their own cars. See [Hosting the server for several users](#hosting-the-server-for-several-users).
 
+## Quick start
+
+This runs the stdio server from NuGet. You need the [.NET 10 SDK](https://dotnet.microsoft.com/download), whose `dnx`
+command downloads and starts the server, and an application of your own on the
+[Volvo Cars developer portal](https://developer.volvocars.com/account/).
+
+1. In your Volvo application, add `http://localhost:5051/callback` as a redirect URI, and enable `openid` and the scopes
+   the tools use. Note its VCC API key, client id and client secret.
+2. Sign in once from a terminal. It opens your browser on Volvo ID and keeps the refresh token in
+   `~/.volvo-mcp/tokens.json`.
+
+   On macOS and Linux:
+
+   ```bash
+   export Volvo__ClientId='<your client id>'
+   export Volvo__ClientSecret='<your client secret>'
+   dnx Volvo.MCP --version 0.1.0-beta --yes -- login
+   ```
+
+   In PowerShell:
+
+   ```powershell
+   $env:Volvo__ClientId = '<your client id>'
+   $env:Volvo__ClientSecret = '<your client secret>'
+   dnx Volvo.MCP --version 0.1.0-beta --yes -- login
+   ```
+
+3. Add the server to your MCP client:
+
+   ```json
+   {
+     "mcpServers": {
+       "volvo": {
+         "type": "stdio",
+         "command": "dnx",
+         "args": ["Volvo.MCP", "--version", "0.1.0-beta", "--yes", "--verbosity", "quiet"],
+         "env": {
+           "Volvo__ApiKey": "<your VCC API key>",
+           "Volvo__ClientId": "<your client id>",
+           "Volvo__ClientSecret": "<your client secret>"
+         }
+       }
+     }
+   }
+   ```
+
+   VS Code (`.vscode/mcp.json`) and Visual Studio (`.mcp.json` next to the solution) name the outer object `servers`
+   instead of `mcpServers`. `--verbosity quiet` keeps `dnx`'s own messages out of the stdio protocol.
+
+The tools can unlock the car, start its engine and change how it charges, so let your MCP client ask before it runs them.
+
 ## Configuration
 
-Each server reads its settings from `appsettings.json`, next to the executable (`bin/<configuration>/net10.0/<rid>/`
+When you run the stdio server from NuGet, set environment variables, as in the quick start: `Volvo:ApiKey` in the table
+below becomes `Volvo__ApiKey`. Otherwise, each server reads its settings from `appsettings.json`, next to the executable (`bin/<configuration>/net10.0/<rid>/`
 of its project when you build from source, the publish folder or `/app` in the container). Every setting is in the
 `Volvo` section.
 
@@ -68,10 +124,10 @@ The stdio server cannot sign you in itself: your MCP client starts it and talks 
 browser in between. Sign in once from a terminal instead:
 
 ```bash
-Volvo.MCP.Stdio login
+dnx Volvo.MCP --version 0.1.0-beta --yes -- login
 ```
 
-From source, run `dotnet run --project Volvo.MCP.Stdio -- login`. The command reads the same settings as the server,
+From source, run `dotnet run --project Volvo.MCP.Stdio -- login`; with a published executable, `Volvo.MCP.Stdio login`. The command reads the same settings as the server,
 so set `Volvo:ClientId` and `Volvo:ClientSecret` in `appsettings.json`, user secrets or environment variables that the
 terminal sees too (not only in your MCP client's configuration). It opens your browser on Volvo ID, waits on
 `Volvo:LoginRedirectUri` for Volvo ID to send the browser back, and stores the refresh token in the token cache
@@ -199,34 +255,6 @@ Claude, as a custom connector); the client handles the sign-in.
   thing standing between a link someone sends you and their client getting access to your car: read it before you
   continue.
 
-## About this project
-
-This project was created using the C# MCP server project template.
-
-The MCP server is built as a self-contained application and does not require the .NET runtime to be installed on the target machine.
-However, since it is self-contained, it must be built for each target platform separately.
-By default, the template is configured to build for:
-* `win-x64`
-* `win-arm64`
-* `osx-arm64`
-* `linux-x64`
-* `linux-arm64`
-* `linux-musl-x64`
-
-If your users require more platforms to be supported, update the list of runtime identifiers in the project's `<RuntimeIdentifiers />` element.
-
-See [aka.ms/nuget/mcp/guide](https://aka.ms/nuget/mcp/guide) for the full guide.
-
-## Checklist before publishing to NuGet.org
-
-- Test the MCP server locally using the steps below.
-- Update the package metadata in the .csproj file, in particular the `<PackageId>`.
-- Update `Volvo.MCP.Stdio/.mcp/server.json` to declare your MCP server's inputs.
-  - See [configuring inputs](https://aka.ms/nuget/mcp/guide/configuring-inputs) for more details.
-- Pack the project using `dotnet pack Volvo.MCP.Stdio`.
-
-The `Volvo.MCP.Stdio/bin/Release` directory will contain the package file (.nupkg), which can be [published to NuGet.org](https://learn.microsoft.com/nuget/nuget-org/publish-a-package).
-
 ## Developing locally
 
 To test this MCP server from source code (locally) without using a built MCP server package, you can configure your IDE to run the project directly using `dotnet run`. Put your settings in an `appsettings.Development.json` (git-ignored) next to the project's `appsettings.json`, or in user secrets, which both servers share; `DOTNET_ENVIRONMENT=Development` makes the server read them.
@@ -298,44 +326,33 @@ The repository has these projects:
 | `Volvo.MCP.Http` | The http server: the sign-in with OpenIddict and its SQLite database. Built into the container image. |
 | `Volvo.MCP.Core` | What both servers share: the tools, picking the default vehicle, and refreshing Volvo ID tokens. |
 | `Volvo.Api` | A service per Volvo API (Connected Vehicle, Energy, Energy Device and Location) with its models. It knows nothing about MCP or sign-in; the servers register it with `AddVolvoApi()` and give it an `IVolvoTokenSource` for the access tokens. |
-| `tests/Volvo.MCP.Tests` | Tests for all of them. |
+| `Volvo.MCP.Stdio.Tests`, `Volvo.MCP.Http.Tests` | Tests for each server, against the same stand-in for Volvo ID and the Volvo APIs. |
+| `Volvo.MCP.Core.Tests` | Tests for what the servers share: `Volvo.MCP.Core` and `Volvo.Api`. |
 
-The unit tests in `tests/` need no Volvo account; run them with:
+The tests need no Volvo account; run them with:
 
 ```bash
 dotnet test Volvo.MCP.slnx
 ```
 
-## Publishing to NuGet.org
+## Publishing the stdio server
 
-1. Run `dotnet pack Volvo.MCP.Stdio -c Release` to create the NuGet package
-2. Publish to NuGet.org with `dotnet nuget push Volvo.MCP.Stdio/bin/Release/*.nupkg --api-key <your-api-key> --source https://api.nuget.org/v3/index.json`
+NuGet.org never lets you replace a version, so check the package before you push it.
 
-## Using the MCP Server from NuGet.org
+1. Raise the version in `Volvo.MCP.Stdio.csproj`, in both places in `Volvo.MCP.Stdio/.mcp/server.json`, and in the
+   examples above. A test fails when they differ.
+2. Run `dotnet pack Volvo.MCP.Stdio -c Release`. This creates a self-contained package for each platform in
+   `<RuntimeIdentifiers>`, and the `Volvo.MCP` package that points to them.
+3. Push all of them to NuGet.org:
 
-Once the MCP server package is published to NuGet.org, you can configure it in your preferred IDE. Both VS Code and Visual Studio use the `dnx` command to download and install the MCP server package from NuGet.org.
+   ```bash
+   dotnet nuget push "Volvo.MCP.Stdio/bin/Release/*.nupkg" --skip-duplicate --api-key <your-api-key> --source https://api.nuget.org/v3/index.json
+   ```
 
-- **VS Code**: Create a `<WORKSPACE DIRECTORY>/.vscode/mcp.json` file
-- **Visual Studio**: Create a `<SOLUTION DIRECTORY>\.mcp.json` file
-
-For both VS Code and Visual Studio, the configuration file uses the following server definition:
-
-```json
-{
-  "servers": {
-    "Volvo.MCP": {
-      "type": "stdio",
-      "command": "dnx",
-      "args": [
-        "<your package ID here>",
-        "--version",
-        "<your package version here>",
-        "--yes"
-      ]
-    }
-  }
-}
-```
+4. Once NuGet.org lists the package, publish it to the [MCP Registry](https://registry.modelcontextprotocol.io/) with
+   [`mcp-publisher`](https://modelcontextprotocol.io/registry/quickstart). In `Volvo.MCP.Stdio/.mcp`, run
+   `mcp-publisher login github` and then `mcp-publisher publish`. The registry checks that the package's README has the
+   `mcp-name` comment at the top of this file.
 
 ## More information
 
@@ -345,3 +362,7 @@ For both VS Code and Visual Studio, the configuration file uses the following se
 - [Protocol Specification](https://spec.modelcontextprotocol.io/)
 - [GitHub Organization](https://github.com/modelcontextprotocol)
 - [MCP C# SDK](https://csharp.sdk.modelcontextprotocol.io/)
+
+## License
+
+[MIT](https://github.com/koen-seeuws/volvo-mcp/blob/main/LICENSE)

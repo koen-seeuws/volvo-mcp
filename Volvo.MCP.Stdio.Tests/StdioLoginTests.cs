@@ -6,10 +6,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Http;
 using OpenIddict.Client.SystemIntegration;
 using Volvo.MCP.Hosting;
-using Volvo.MCP.Tests.Http;
+using Volvo.MCP.Http.Tests;
 using static OpenIddict.Client.OpenIddictClientEvents;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Stdio.Tests;
 
 /// <summary><c>Volvo.MCP.Stdio login</c>: signing in with Volvo ID in the browser, against <see cref="FakeVolvo"/>.</summary>
 public sealed class StdioLoginTests : IDisposable

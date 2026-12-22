@@ -1,12 +1,13 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "description": "MCP server for the Volvo Cars Connected Vehicle, Energy, Energy Device and Location APIs.",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "title": "Volvo (unofficial)",
+  "description": "Unofficial MCP server for Volvo cars: status, location, charging, wallbox and remote commands.",
   "name": "io.github.koen-seeuws/volvo-mcp",
   "version": "0.1.0-beta",
   "packages": [
     {
       "registryType": "nuget",
-      "identifier": "<your package ID here>",
+      "identifier": "Volvo.MCP",
       "version": "0.1.0-beta",
       "transport": {
         "type": "stdio"

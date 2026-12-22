@@ -1,6 +1,6 @@
 using Volvo.MCP.OAuth;
 
-namespace Volvo.MCP.Tests.Http;
+namespace Volvo.MCP.Http.Tests;
 
 public class RedirectUriTests
 {

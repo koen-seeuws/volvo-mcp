@@ -38,6 +38,27 @@ public sealed class DefaultVehicleResolverTests
         Assert.Contains("No vehicles", ex.Message);
     }
 
+    [Fact]
+    public async Task With_several_vehicles_the_error_lists_them()
+    {
+        var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"data":[{"vin":"VIN1"},{"vin":"VIN3"}]}"""));
+
+        var ex = await Assert.ThrowsAsync<ModelContextProtocol.McpException>(() => Create(handler, vin: null).ResolveAsync(null, CancellationToken.None).AsTask());
+        Assert.Contains("VIN1, VIN3", ex.Message);
+    }
+
+    [Fact]
+    public async Task The_only_vehicle_is_looked_up_once()
+    {
+        var handler = new StubHttpMessageHandler(_ => StubHttpMessageHandler.Json("""{"data":[{"vin":"VIN1"}]}"""));
+        var resolver = Create(handler, vin: null);
+
+        await resolver.ResolveAsync(null, CancellationToken.None);
+        await resolver.ResolveAsync(null, CancellationToken.None);
+
+        Assert.Single(handler.Requests);
+    }
+
     private static DefaultVehicleResolver Create(StubHttpMessageHandler handler, string? vin)
     {
         var services = new ServiceCollection();

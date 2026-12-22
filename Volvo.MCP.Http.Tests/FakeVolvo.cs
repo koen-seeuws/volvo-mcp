@@ -50,9 +50,6 @@ internal sealed class FakeVolvo : HttpMessageHandler
     /// <summary>Whether identity tokens name the user's email address, which they only do for applications that have it enabled.</summary>
     public bool SendsEmail { get; set; } = true;
 
-    /// <summary>Access tokens the Volvo APIs no longer accept, although they have not expired.</summary>
-    public ConcurrentDictionary<string, bool> WithdrawnAccessTokens { get; } = new();
-
     /// <summary>Refresh tokens that were used: Volvo ID rotates them, so each works once.</summary>
     private readonly ConcurrentDictionary<string, bool> _usedRefreshTokens = new();
 
@@ -181,7 +178,7 @@ internal sealed class FakeVolvo : HttpMessageHandler
     private string? UserOf(HttpRequestMessage request)
     {
         var token = request.Headers.Authorization?.Parameter;
-        if (token is null || !token.StartsWith("volvo-access-") || WithdrawnAccessTokens.ContainsKey(token) || !request.Headers.TryGetValues("vcc-api-key", out var keys) || keys.Single() != "api-key")
+        if (token is null || !token.StartsWith("volvo-access-") || !request.Headers.TryGetValues("vcc-api-key", out var keys) || keys.Single() != "api-key")
             return null;
         return token["volvo-access-".Length..token.LastIndexOf('-')];
     }

@@ -20,10 +20,10 @@ internal static class StdioLogin
 {
     public const string Command = "login";
 
-    /// <summary>Creates the builder for the login; tests adjust it before building.</summary>
-    public static HostApplicationBuilder CreateBuilder(string[] args)
+    /// <summary>Adds the browser sign-in to what the login shares with the server (see Program.cs).</summary>
+    /// <exception cref="InvalidOperationException"><see cref="VolvoStdioOptions.LoginRedirectUri"/> cannot be listened on.</exception>
+    public static void AddLogin(this HostApplicationBuilder builder)
     {
-        var builder = StdioServer.CreateHostBuilder(args);
         // The terminal shows what the login writes; the libraries' step-by-step logs would bury it.
         foreach (var category in new[] { "Microsoft", "OpenIddict", "System.Net.Http" })
             builder.Logging.AddFilter(category, LogLevel.Warning);
@@ -56,8 +56,6 @@ internal static class StdioLogin
             registration.RedirectUri = redirectUri;
             registration.Scopes.UnionWith(stdio.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         });
-
-        return builder;
     }
 
     /// <summary>Runs the sign-in; returns the process exit code.</summary>

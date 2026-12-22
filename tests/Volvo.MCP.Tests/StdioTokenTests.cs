@@ -37,7 +37,7 @@ public sealed class StdioTokenTests : IDisposable
     [Fact]
     public async Task Returns_the_configured_access_token_without_refreshing()
     {
-        var source = Start("--Volvo:Stdio:AccessToken=configured");
+        var source = Start("--Volvo:AccessToken=configured");
 
         Assert.Equal("configured", await source.GetAccessTokenAsync());
         Assert.Empty(_volvo.Requests);
@@ -49,7 +49,7 @@ public sealed class StdioTokenTests : IDisposable
         var source = Start();
 
         var ex = await Assert.ThrowsAsync<VolvoAuthenticationException>(() => source.GetAccessTokenAsync());
-        Assert.Contains("Volvo:Stdio:AccessToken", ex.Message);
+        Assert.Contains("Volvo:AccessToken", ex.Message);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public sealed class StdioTokenTests : IDisposable
     [Fact]
     public async Task A_rejected_token_without_refresh_settings_says_how_to_fix_it()
     {
-        var source = Start("--Volvo:Stdio:AccessToken=configured");
+        var source = Start("--Volvo:AccessToken=configured");
 
         source.Invalidate("configured");
 
@@ -110,7 +110,7 @@ public sealed class StdioTokenTests : IDisposable
     [Fact]
     public async Task A_rejected_configured_token_is_refreshed()
     {
-        var source = Start([.. Refresh(), "--Volvo:Stdio:AccessToken=configured"]);
+        var source = Start([.. Refresh(), "--Volvo:AccessToken=configured"]);
         Assert.Equal("configured", await source.GetAccessTokenAsync());
 
         source.Invalidate("configured");
@@ -138,15 +138,15 @@ public sealed class StdioTokenTests : IDisposable
         var source = Start(Refresh());
 
         var ex = await Assert.ThrowsAsync<VolvoAuthenticationException>(() => source.GetAccessTokenAsync());
-        Assert.Contains("update Volvo:Stdio:RefreshToken", ex.Message);
+        Assert.Contains("update Volvo:RefreshToken", ex.Message);
     }
 
     private static string[] Refresh(string cachePath = "", string seed = Seed) =>
     [
         "--Volvo:ClientId=volvo-client",
         "--Volvo:ClientSecret=volvo-secret",
-        $"--Volvo:Stdio:RefreshToken={seed}",
-        $"--Volvo:Stdio:TokenCachePath={cachePath}",
+        $"--Volvo:RefreshToken={seed}",
+        $"--Volvo:TokenCachePath={cachePath}",
     ];
 
     /// <summary>Builds the stdio server against <see cref="FakeVolvo"/>, as if it had just started; returns its token source.</summary>
@@ -157,7 +157,7 @@ public sealed class StdioTokenTests : IDisposable
             $"--Volvo:VolvoIdIssuer={FakeVolvo.Issuer}",
             // Whatever the local appsettings.json says: no tokens, and none kept on disk, unless a test sets them.
             "--Volvo:ClientId=", "--Volvo:ClientSecret=",
-            "--Volvo:Stdio:AccessToken=", "--Volvo:Stdio:RefreshToken=", "--Volvo:Stdio:TokenCachePath=",
+            "--Volvo:AccessToken=", "--Volvo:RefreshToken=", "--Volvo:TokenCachePath=",
             .. args,
         ]);
         builder.Services.AddSingleton<TimeProvider>(_time);

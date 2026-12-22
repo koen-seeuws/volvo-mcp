@@ -10,7 +10,7 @@ public sealed class PerUserTests
     [Fact]
     public async Task Each_user_reaches_only_their_own_vehicle()
     {
-        await using var server = await HttpServerHarness.StartAsync("--Volvo:Http:AllowedUsers:0=user-1", "--Volvo:Http:AllowedUsers:1=user-2");
+        await using var server = await HttpServerHarness.StartAsync("--Volvo:AllowedUsers:0=user-1", "--Volvo:AllowedUsers:1=user-2");
         var user1 = (await server.GetTokensAsync("user-1")).GetProperty("access_token").GetString();
         var user2 = (await server.GetTokensAsync("user-2")).GetProperty("access_token").GetString();
 
@@ -75,7 +75,7 @@ public sealed class PerUserTests
     [Fact]
     public async Task The_single_user_settings_do_not_apply_to_signed_in_users()
     {
-        await using var server = await HttpServerHarness.StartAsync("--Volvo:Http:AllowedUsers:0=user-1", "--Volvo:Stdio:Vin=OWNERS-VIN");
+        await using var server = await HttpServerHarness.StartAsync("--Volvo:AllowedUsers:0=user-1", "--Volvo:Vin=OWNERS-VIN");
         var token = (await server.GetTokensAsync()).GetProperty("access_token").GetString();
 
         using var call = await server.McpAsync(token, "tools/call", Location());
@@ -87,7 +87,7 @@ public sealed class PerUserTests
     [Fact]
     public async Task Requests_are_rate_limited_per_user()
     {
-        await using var server = await HttpServerHarness.StartAsync("--Volvo:Http:AllowedUsers:0=user-1", "--Volvo:Http:RequestsPerMinute=2");
+        await using var server = await HttpServerHarness.StartAsync("--Volvo:AllowedUsers:0=user-1", "--Volvo:RequestsPerMinute=2");
         var token = (await server.GetTokensAsync()).GetProperty("access_token").GetString();
 
         using var first = await server.McpAsync(token, "tools/list");

@@ -26,7 +26,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\Volvo.MCP.csproj" />
+    <ProjectReference Include="..\..\Volvo.MCP.Http\Volvo.MCP.Http.csproj" />
+    <ProjectReference Include="..\..\Volvo.MCP.Stdio\Volvo.MCP.Stdio.csproj" />
   </ItemGroup>
 
 </Project>

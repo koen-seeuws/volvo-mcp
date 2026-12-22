@@ -38,18 +38,18 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         var harness = new HttpServerHarness();
         string[] args =
         [
-            $"--Volvo:Http:PublicUrl={PublicUrl}",
-            $"--Volvo:Http:DataPath={harness._dataPath}",
+            $"--Volvo:PublicUrl={PublicUrl}",
+            $"--Volvo:DataPath={harness._dataPath}",
             "--Volvo:ApiKey=api-key",
             "--Volvo:ClientId=volvo-client",
             "--Volvo:ClientSecret=volvo-secret",
             $"--Volvo:VolvoIdIssuer={FakeVolvo.Issuer}",
             $"--Volvo:BaseUrl={FakeVolvo.ApiBaseUrl}",
             // Whatever the local appsettings.json says, only the users a test names may sign in.
-            .. extraArgs.Any(a => a.Contains("AllowAllUsers")) ? Array.Empty<string>() : ["--Volvo:Http:AllowAllUsers=false"],
+            .. extraArgs.Any(a => a.Contains("AllowAllUsers")) ? Array.Empty<string>() : ["--Volvo:AllowAllUsers=false"],
             .. extraArgs.Any(a => a.Contains("AllowedUsers") || a.Contains("AllowAllUsers"))
                 ? Array.Empty<string>()
-                : ["--Volvo:Http:AllowedUsers:0=user-1"],
+                : ["--Volvo:AllowedUsers:0=user-1"],
             .. extraArgs,
         ];
 

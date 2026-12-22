@@ -21,14 +21,19 @@ internal sealed class FakeVolvo : HttpMessageHandler
     public const string AuthorizationEndpoint = Issuer + "/auth";
     private const string KeysEndpoint = Issuer + "/certs";
 
-    // One key for every test: creating an RSA key takes a while.
+    // One key for every test: creating an RSA key takes a while. Its public half is exported once: exporting it while
+    // tests running in parallel sign with it sometimes yields a wrong key, and then a valid identity token is refused.
     private static readonly RsaSecurityKey SigningKey = new(RSA.Create(2048)) { KeyId = "fake-volvo-id" };
+    private static readonly RSAParameters PublicKey = SigningKey.Rsa.ExportParameters(includePrivateParameters: false);
     public const string ApiBaseUrl = "https://api.volvo.test/";
 
     private int _issued;
 
     /// <summary>Every request, with the form or body it carried.</summary>
     public ConcurrentQueue<(HttpRequestMessage Request, string? Body)> Requests { get; } = new();
+
+    /// <summary>The redirect URIs registered for the application: the http server's, and any a test adds.</summary>
+    public HashSet<string> RedirectUris { get; } = ["https://volvo.test/oauth/volvo/callback"];
 
     /// <summary>Vehicles per user.</summary>
     public Dictionary<string, string[]> Vehicles { get; } = new() { ["user-1"] = ["VIN1"], ["user-2"] = ["VIN2"] };
@@ -76,7 +81,7 @@ internal sealed class FakeVolvo : HttpMessageHandler
                 });
 
             case KeysEndpoint:
-                var key = SigningKey.Rsa.ExportParameters(includePrivateParameters: false);
+                var key = PublicKey;
                 return Json(new
                 {
                     keys = new[]
@@ -128,7 +133,7 @@ internal sealed class FakeVolvo : HttpMessageHandler
         {
             case "authorization_code":
                 var code = form["code"].ToString().Split(':');
-                if (code is not ["code-for", _, _] || form["redirect_uri"] != "https://volvo.test/oauth/volvo/callback" ||
+                if (code is not ["code-for", _, _] || !RedirectUris.Contains(form["redirect_uri"].ToString()) ||
                     string.IsNullOrEmpty(form["code_verifier"]))
                     return Json(new { error = "invalid_grant" }, HttpStatusCode.BadRequest);
                 user = code[1];

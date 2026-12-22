@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "volvo": {
+      "type": "stdio",
+      "command": "dotnet",
+      "args": ["run", "--project", ".", "--no-launch-profile"],
+      "env": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    }
+  }
+}

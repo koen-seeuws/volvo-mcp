@@ -1,0 +1,75 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
+  "description": "MCP server for the Volvo Cars Connected Vehicle, Energy, Energy Device and Location APIs.",
+  "name": "io.github.koen-seeuws/volvo-mcp",
+  "version": "0.1.0-beta",
+  "packages": [
+    {
+      "registryType": "nuget",
+      "identifier": "<your package ID here>",
+      "version": "0.1.0-beta",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [],
+      "environmentVariables": [
+        {
+          "name": "Volvo__ApiKey",
+          "description": "Your application's VCC API key from the Volvo Cars developer portal.",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "Volvo__AccessToken",
+          "description": "A Volvo ID access token (e.g. a test access token). Not needed after signing in with the login command.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "Volvo__ClientId",
+          "description": "OAuth2 client id of your published application, used to refresh access tokens.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "Volvo__ClientSecret",
+          "description": "OAuth2 client secret of your published application, used to refresh access tokens.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "Volvo__RefreshToken",
+          "description": "A Volvo ID refresh token, used to obtain new access tokens. Not needed after signing in with the login command.",
+          "isRequired": false,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "Volvo__Vin",
+          "description": "VIN used when a tool is called without one.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "Volvo__WallboxId",
+          "description": "Wallbox EVSE ID used when a wallbox tool is called without one.",
+          "isRequired": false,
+          "format": "string"
+        },
+        {
+          "name": "Volvo__TokenCachePath",
+          "description": "File that keeps the rotated refresh token. Defaults to ~/.volvo-mcp/tokens.json.",
+          "isRequired": false,
+          "format": "string"
+        }
+      ]
+    }
+  ],
+  "repository": {
+    "url": "https://github.com/koen-seeuws/volvo-mcp",
+    "source": "github"
+  }
+}

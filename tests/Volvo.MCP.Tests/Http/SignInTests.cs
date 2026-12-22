@@ -216,7 +216,7 @@ public sealed class SignInTests
     public async Task Users_can_be_allowed_by_email()
     {
         await using var server = await HttpServerHarness.StartAsync(
-            "--Volvo:Http:AllowedUsers:0=USER-2@example.test", "--Volvo:Http:Scopes=openid email location:read");
+            "--Volvo:AllowedUsers:0=USER-2@example.test", "--Volvo:Scopes=openid email location:read");
 
         var tokens = await server.GetTokensAsync("user-2");
 

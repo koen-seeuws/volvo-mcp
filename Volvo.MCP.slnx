@@ -3,5 +3,7 @@
     <Project Path="tests/Volvo.MCP.Tests/Volvo.MCP.Tests.csproj" />
   </Folder>
   <Project Path="Volvo.Api/Volvo.Api.csproj" />
-  <Project Path="Volvo.MCP.csproj" />
+  <Project Path="Volvo.MCP.Core/Volvo.MCP.Core.csproj" />
+  <Project Path="Volvo.MCP.Http/Volvo.MCP.Http.csproj" />
+  <Project Path="Volvo.MCP.Stdio/Volvo.MCP.Stdio.csproj" />
 </Solution>

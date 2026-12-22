@@ -8,4 +8,4 @@ tests/
 *.md
 !README.md
 Dockerfile
-appsettings.Development.json
+**/appsettings.Development.json

@@ -1,8 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Volvo.MCP.Authentication;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Core.Tests;
 
 /// <summary>A request as it was sent, captured before the caller disposes it.</summary>
 internal sealed record SentRequest(
@@ -47,4 +48,12 @@ internal sealed class FakeTokenSource(params string[] tokens) : IVolvoTokenSourc
         Invalidated.Add(rejectedToken);
         _index++;
     }
+}
+
+/// <summary>A signed-in user, with or without a default vehicle.</summary>
+internal sealed class FakeUserContext(string? defaultVin) : IVolvoUserContext
+{
+    public string UserId => "user-1";
+
+    public string? DefaultVin => defaultVin;
 }

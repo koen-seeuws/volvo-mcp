@@ -1,6 +1,6 @@
 using Volvo.MCP.Configuration;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Http.Tests;
 
 public class VolvoHttpOptionsTests
 {

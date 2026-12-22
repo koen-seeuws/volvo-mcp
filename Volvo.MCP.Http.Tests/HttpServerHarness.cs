@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Volvo.MCP.Hosting;
 
-namespace Volvo.MCP.Tests.Http;
+namespace Volvo.MCP.Http.Tests;
 
 /// <summary>Runs the http server in memory against <see cref="FakeVolvo"/>, and walks through the sign-in like a browser would.</summary>
 internal sealed partial class HttpServerHarness : IAsyncDisposable

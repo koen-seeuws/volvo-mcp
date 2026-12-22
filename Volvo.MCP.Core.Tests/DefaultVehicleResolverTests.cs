@@ -2,10 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Volvo.Api;
 using Volvo.MCP.Authentication;
-using Volvo.MCP.Configuration;
 using Volvo.MCP.Tools;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Core.Tests;
 
 public sealed class DefaultVehicleResolverTests
 {
@@ -44,10 +43,9 @@ public sealed class DefaultVehicleResolverTests
         var services = new ServiceCollection();
         services.AddVolvoApi();
         services.Configure<VolvoApiOptions>(options => (options.ApiKey, options.BaseUrl) = ("api-key", "https://api.example.test"));
-        services.Configure<VolvoStdioOptions>(options => options.Vin = vin);
         services.ConfigureAll<HttpClientFactoryOptions>(options => options.HttpMessageHandlerBuilderActions.Add(b => b.PrimaryHandler = handler));
         services.AddSingleton<IVolvoTokenSource>(new FakeTokenSource("token"));
-        services.AddSingleton<IVolvoUserContext, ConfiguredVolvoUserContext>();
+        services.AddSingleton<IVolvoUserContext>(new FakeUserContext(vin));
         services.AddMemoryCache();
         services.AddScoped<DefaultVehicleResolver>();
         return services.BuildServiceProvider().GetRequiredService<DefaultVehicleResolver>();

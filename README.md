@@ -326,9 +326,10 @@ The repository has these projects:
 | `Volvo.MCP.Http` | The http server: the sign-in with OpenIddict and its SQLite database. Built into the container image. |
 | `Volvo.MCP.Core` | What both servers share: the tools, picking the default vehicle, and refreshing Volvo ID tokens. |
 | `Volvo.Api` | A service per Volvo API (Connected Vehicle, Energy, Energy Device and Location) with its models. It knows nothing about MCP or sign-in; the servers register it with `AddVolvoApi()` and give it an `IVolvoTokenSource` for the access tokens. |
-| `tests/Volvo.MCP.Tests` | Tests for all of them. |
+| `Volvo.MCP.Stdio.Tests`, `Volvo.MCP.Http.Tests` | Tests for each server, against the same stand-in for Volvo ID and the Volvo APIs. |
+| `Volvo.MCP.Core.Tests` | Tests for what the servers share: `Volvo.MCP.Core` and `Volvo.Api`. |
 
-The unit tests in `tests/` need no Volvo account; run them with:
+The tests need no Volvo account; run them with:
 
 ```bash
 dotnet test Volvo.MCP.slnx

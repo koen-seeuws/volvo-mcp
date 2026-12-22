@@ -12,7 +12,7 @@
     <ItemGroup>
         <InternalsVisibleTo Include="Volvo.MCP.Stdio" />
         <InternalsVisibleTo Include="Volvo.MCP.Http" />
-        <InternalsVisibleTo Include="Volvo.MCP.Tests" />
+        <InternalsVisibleTo Include="Volvo.MCP.Core.Tests" />
     </ItemGroup>
 
     <ItemGroup>

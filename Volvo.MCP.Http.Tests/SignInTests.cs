@@ -7,7 +7,7 @@ using ModelContextProtocol.Authentication;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 
-namespace Volvo.MCP.Tests.Http;
+namespace Volvo.MCP.Http.Tests;
 
 public sealed class SignInTests
 {

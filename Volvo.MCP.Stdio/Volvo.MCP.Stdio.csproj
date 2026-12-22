@@ -48,7 +48,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <InternalsVisibleTo Include="Volvo.MCP.Tests" />
+        <InternalsVisibleTo Include="Volvo.MCP.Stdio.Tests" />
     </ItemGroup>
 
     <ItemGroup>

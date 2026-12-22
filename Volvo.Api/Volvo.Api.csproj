@@ -11,7 +11,7 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <InternalsVisibleTo Include="Volvo.MCP.Tests" />
+        <InternalsVisibleTo Include="Volvo.MCP.Core.Tests" />
     </ItemGroup>
 
     <ItemGroup>

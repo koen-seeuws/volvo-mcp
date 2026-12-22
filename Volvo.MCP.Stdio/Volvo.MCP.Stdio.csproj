@@ -1,0 +1,56 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <RuntimeIdentifiers>win-x64;win-arm64;osx-arm64;linux-x64;linux-arm64;linux-musl-x64</RuntimeIdentifiers>
+        <OutputType>Exe</OutputType>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>Volvo.MCP</RootNamespace>
+
+        <!-- Set up the NuGet package to be an MCP server -->
+        <PackAsTool>true</PackAsTool>
+        <PackageType>McpServer</PackageType>
+
+        <!-- Set up the MCP server to be a self-contained application that does not rely on a shared framework -->
+        <SelfContained>true</SelfContained>
+        <PublishSelfContained>true</PublishSelfContained>
+
+        <!-- Set up the MCP server to be a single file executable -->
+        <PublishSingleFile>true</PublishSingleFile>
+
+        <!-- Set recommended package metadata -->
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageId>Volvo.MCP</PackageId>
+        <PackageVersion>0.1.0-beta</PackageVersion>
+        <PackageTags>AI; MCP; server; stdio</PackageTags>
+        <Description>MCP server for the Volvo Cars Connected Vehicle, Energy, Energy Device and Location APIs.</Description>
+        <UserSecretsId>bdb57975-b302-48e0-97b7-452d91deda12</UserSecretsId>
+    </PropertyGroup>
+
+    <!-- Include additional files for browsing the MCP server. -->
+    <ItemGroup>
+        <None Include=".mcp\server.json" Pack="true" PackagePath="/.mcp/" />
+        <None Include="..\README.md" Pack="true" PackagePath="/" />
+    </ItemGroup>
+
+    <!-- Settings live next to the executable, outside the single file, so they can be edited after publishing. -->
+    <ItemGroup>
+        <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+        <None Update="appsettings.*.json" DependentUpon="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Volvo.MCP.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+        <PackageReference Include="OpenIddict.Client.SystemIntegration" Version="7.10.1" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\Volvo.MCP.Core\Volvo.MCP.Core.csproj" />
+    </ItemGroup>
+
+</Project>

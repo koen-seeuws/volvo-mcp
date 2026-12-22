@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <Nullable>enable</Nullable>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>Volvo.Api</RootNamespace>
+        <Description>Clients for the Volvo Cars Connected Vehicle, Energy, Energy Device and Location APIs.</Description>
+        <!-- Shipped inside the Volvo.MCP tool, not as a package of its own. -->
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <InternalsVisibleTo Include="Volvo.MCP.Tests" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
+    </ItemGroup>
+
+</Project>

@@ -1,4 +1,4 @@
-# Volvo EX30 MCP Server
+# Volvo MCP Server
 
 An [MCP](https://modelcontextprotocol.io/) server that exposes the [Volvo Cars APIs](https://developer.volvocars.com/apis/) as tools:
 
@@ -9,36 +9,78 @@ An [MCP](https://modelcontextprotocol.io/) server that exposes the [Volvo Cars A
 | [Energy Device API v1](https://developer.volvocars.com/apis/energy-device-api/v1/overview/) | Volvo wallbox control, charging sessions and RFID ID tokens |
 | [Location API v1](https://developer.volvocars.com/apis/location/v1/overview/) | Last known location of the vehicle |
 
-The server runs in one of two ways:
+There are two servers with the same tools:
 
-- **stdio** (the default): your MCP client starts the server on your machine. It acts for one Volvo ID user,
-  configured with the settings below.
-- **http**: you host the server, and everyone who connects signs in with their own Volvo ID and only reaches
-  their own cars. See [Hosting the server for several users](#hosting-the-server-for-several-users).
+- **stdio** (`Volvo.MCP.Stdio`, the `Volvo.MCP` NuGet package): your MCP client starts the server on your machine.
+  It acts for one Volvo ID user, configured in `appsettings.json`.
+- **http** (`Volvo.MCP.Http`, the container image): you host the server, and everyone who connects signs in with
+  their own Volvo ID and only reaches their own cars. See [Hosting the server for several users](#hosting-the-server-for-several-users).
 
 ## Configuration
 
+Each server reads its settings from `appsettings.json`, next to the executable (`bin/<configuration>/net10.0/<rid>/`
+of its project when you build from source, the publish folder or `/app` in the container). Every setting is in the
+`Volvo` section.
+
+```json
+{
+  "Volvo": {
+    "ApiKey": "<your VCC API key>",
+    "ClientId": "<your client id>",
+    "ClientSecret": "<your client secret>",
+    "Vin": ""
+  }
+}
+```
+
+Any setting can be overridden without editing the file, which is handy for secrets: with an environment variable
+(`:` becomes `__`, e.g. `Volvo__ApiKey`) or a command-line argument (e.g. `--Volvo:ApiKey=...`). When
+`DOTNET_ENVIRONMENT` is `Development`, `appsettings.Development.json` is read on top of `appsettings.json`; it is
+git-ignored, so it is a good place for your own keys while developing.
+
 Every Volvo API needs your application's **VCC API key** and a **Volvo ID access token** for the user
-whose vehicle you query. Configure them with environment variables (or the equivalent `Volvo__*`
-configuration keys, e.g. `Volvo__ApiKey`):
+whose vehicle you query:
 
-| Variable | Required | Description |
+| Setting | Required | Description |
 | --- | --- | --- |
-| `VOLVO_API_KEY` | yes | Your application's VCC API key, from [your account](https://developer.volvocars.com/account/). |
-| `VOLVO_ACCESS_TOKEN` | * | A Volvo ID access token. A [test access token](https://developer.volvocars.com/apis/docs/test-access-tokens/) works for trying things out, but expires after about an hour. |
-| `VOLVO_CLIENT_ID` | * | OAuth2 client id of your published application. |
-| `VOLVO_CLIENT_SECRET` | * | OAuth2 client secret of your published application. |
-| `VOLVO_REFRESH_TOKEN` | * | A refresh token from the [authorisation code flow](https://developer.volvocars.com/apis/docs/authorisation/). |
-| `VOLVO_VIN` | no | VIN used when a tool is called without one. Only needed with several cars: with one, the server finds it. |
-| `VOLVO_WALLBOX_ID` | no | Wallbox EVSE ID (shown on the document Volvo provides with the wallbox) used when a wallbox tool is called without one. |
-| `VOLVO_TOKEN_CACHE_PATH` | no | Where the rotated refresh token is stored. Defaults to `~/.volvo-ex30-mcp/tokens.json`; set it to an empty string to keep it in memory only. |
-| `VOLVO_BASE_URL` | no | Base URL of the APIs. Defaults to `https://api.volvocars.com/`. |
-| `VOLVO_TOKEN_ENDPOINT` | no | Volvo ID token endpoint. Defaults to `https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/token`. |
+| `Volvo:ApiKey` | yes | Your application's VCC API key, from [your account](https://developer.volvocars.com/account/). |
+| `Volvo:AccessToken` | * | A Volvo ID access token. A [test access token](https://developer.volvocars.com/apis/docs/test-access-tokens/) works for trying things out, but expires after about an hour. |
+| `Volvo:ClientId` | * | OAuth2 client id of your published application. |
+| `Volvo:ClientSecret` | * | OAuth2 client secret of your published application. |
+| `Volvo:RefreshToken` | no | A refresh token from the [authorisation code flow](https://developer.volvocars.com/apis/docs/authorisation/). Not needed when you sign in with `login`. |
+| `Volvo:Vin` | no | VIN used when a tool is called without one. Only needed with several cars: with one, the server finds it. |
+| `Volvo:WallboxId` | no | Wallbox EVSE ID (shown on the document Volvo provides with the wallbox) used when a wallbox tool is called without one. |
+| `Volvo:TokenCachePath` | no | Where the refresh token from `login`, and each one Volvo ID rotates it to, is stored. Defaults to `~/.volvo-mcp/tokens.json`; set it to an empty string to keep it in memory only (`login` then does not work). |
+| `Volvo:LoginRedirectUri` | no | Where Volvo ID sends your browser back to after `login`. Defaults to `http://localhost:5051/callback`; it must be a `http://localhost` address with a port. |
+| `Volvo:Scopes` | no | Space-separated scopes `login` asks for. Defaults to `openid` and every scope the tools use. |
+| `Volvo:BaseUrl` | no | Base URL of the APIs. Defaults to `https://api.volvocars.com/`. |
+| `Volvo:VolvoIdIssuer` | no | Volvo ID's issuer; its endpoints and signing keys come from its discovery document. Defaults to `https://auth.volvocars.com/realms/volvocars`. |
 
-\* Set either `VOLVO_ACCESS_TOKEN`, or `VOLVO_CLIENT_ID` + `VOLVO_CLIENT_SECRET` + `VOLVO_REFRESH_TOKEN`
-(optionally together with an access token). With the refresh settings the server refreshes the access token
-whenever it expires. Volvo ID rotates refresh tokens on every refresh, so the latest one is kept in the token
-cache file; when you configure a new `VOLVO_REFRESH_TOKEN` it takes precedence over the cached one.
+\* Set `Volvo:ClientId` + `Volvo:ClientSecret` and sign in once with `login` (see below), or set
+`Volvo:AccessToken`. With the client credentials the server refreshes the access token whenever it expires.
+Volvo ID rotates refresh tokens on every refresh, so the latest one is kept in the token cache file. Instead of
+`login` you can also set a refresh token you got yourself in `Volvo:RefreshToken`; a newly configured one
+takes precedence over the cached one.
+
+### Signing in (stdio)
+
+The stdio server cannot sign you in itself: your MCP client starts it and talks to it over stdin/stdout, with no
+browser in between. Sign in once from a terminal instead:
+
+```bash
+Volvo.MCP.Stdio login
+```
+
+From source, run `dotnet run --project Volvo.MCP.Stdio -- login`. The command reads the same settings as the server,
+so set `Volvo:ClientId` and `Volvo:ClientSecret` in `appsettings.json`, user secrets or environment variables that the
+terminal sees too (not only in your MCP client's configuration). It opens your browser on Volvo ID, waits on
+`Volvo:LoginRedirectUri` for Volvo ID to send the browser back, and stores the refresh token in the token cache
+file. From then on the server refreshes the tokens itself. When Volvo ID stops accepting the refresh token, a tool call
+says so: run `login` again.
+
+Register `http://localhost:5051/callback` (or your `Volvo:LoginRedirectUri`) as a redirect URI of your Volvo
+application.
+
 
 The access token must carry the scopes of the endpoints you use (for example `conve:doors_status`,
 `energy:state:read` or `location:read`); each tool's description lists the scopes it needs.
@@ -51,32 +93,34 @@ whose id starts with `dc-` stop working after 31 January 2027. This server alrea
 
 1. On [your account](https://developer.volvocars.com/account/), create a new application. Its client id starts with
    `vid-dc-`, and it comes with a new VCC API key.
-2. Set `VOLVO_CLIENT_ID`, `VOLVO_CLIENT_SECRET` and `VOLVO_API_KEY` to the new values. If you set
-   `VOLVO_TOKEN_ENDPOINT` or `VOLVO_AUTHORIZATION_ENDPOINT` to a `volvoid.eu.volvocars.com` address, remove them.
+2. Set `Volvo:ClientId`, `Volvo:ClientSecret` and `Volvo:ApiKey` to the new values. If you set
+   `Volvo:VolvoIdIssuer` to a `volvoid.eu.volvocars.com` address, remove it.
 3. Sign in again, as tokens from the old client do not work with the new one:
-   - **stdio:** get a new refresh token with the new client (authorization code flow with PKCE) and set
-     `VOLVO_REFRESH_TOKEN`. It replaces the one in the token cache.
+   - **stdio:** run `login` again (and register its redirect URI on the new application). If you set
+     `Volvo:RefreshToken` yourself, replace it with one from the new client instead.
    - **http:** nothing to do. When a user's old refresh token is refused, the server asks their MCP client to sign
      in again.
 4. Once everything works, delete the old `dc-` application.
 
 ## Hosting the server for several users
 
-With `VOLVO_TRANSPORT=http` the server listens for MCP's Streamable HTTP transport at `/mcp`. Nobody configures a
+The http server (`Volvo.MCP.Http`) listens for MCP's Streamable HTTP transport at `/mcp`. Nobody configures a
 token: when an MCP client first connects, the user is asked to sign in with their own Volvo ID, and every tool call
 afterwards uses that user's token.
 
 ### How the sign-in works
 
-The server is the OAuth authorization server for MCP clients, and brokers the sign-in to Volvo ID:
+The server is the OAuth authorization server for MCP clients, built on [OpenIddict](https://documentation.openiddict.com/),
+and brokers the sign-in to Volvo ID:
 
 1. The MCP client calls `/mcp` without a token and gets `401`, pointing it to the server's OAuth metadata.
 2. The client registers itself and opens `/authorize` in the browser. The user sees a consent page naming the
    client, and approves it.
 3. The server sends the user to Volvo ID with **your** application's client id, and Volvo ID sends them back to
-   `/oauth/volvo/callback`.
-4. The server stores the user's Volvo refresh token (encrypted) and gives the client its **own** tokens. MCP clients
-   never see Volvo tokens.
+   `/oauth/volvo/callback`. OpenIddict's client handles this sign-in: state, nonce, PKCE, the code exchange and the
+   check of Volvo ID's identity token.
+4. The server stores the user's Volvo refresh token (encrypted), sends the browser back to `/authorize`, and gives
+   the client its **own** tokens. MCP clients never see Volvo tokens.
 
 When Volvo ID stops accepting a user's refresh token, the server revokes that user's tokens, so their client starts
 a new sign-in on its own.
@@ -86,43 +130,61 @@ a new sign-in on its own.
 On the [Volvo Cars developer portal](https://developer.volvocars.com/account/):
 
 - Add `https://<your host>/oauth/volvo/callback` as a redirect URI.
-- Enable the scopes the tools use, plus `openid`, which tells the server who signed in, and `email`, which lets you
-  allow users by email address. The server asks for all of them by default; set `VOLVO_SCOPES` to ask for fewer.
+- Enable the scopes the tools use, plus `openid`, which tells the server who signed in. The server asks for all of
+  them by default; set `Volvo:Scopes` to ask for fewer.
+- To allow users by email address, also enable `email` and add it to `Volvo:Scopes`. Without it, list users by
+  their Volvo ID user id: someone who is not allowed yet sees theirs when they try to sign in.
 - Other people can only sign in once Volvo has published your application. Until then, only your own Volvo ID works.
 
 ### Settings
 
-| Variable | Required | Description |
+In `appsettings.json` (or overridden as described under [Configuration](#configuration)):
+
+```json
+{
+  "Volvo": {
+    "ApiKey": "<your VCC API key>",
+    "ClientId": "<your client id>",
+    "ClientSecret": "<your client secret>",
+    "PublicUrl": "https://volvo.example.com",
+    "AllowedUsers": [ "<your Volvo ID user id>" ]
+  }
+}
+```
+
+| Setting | Required | Description |
 | --- | --- | --- |
-| `VOLVO_TRANSPORT` | yes | `http`. Also `--transport http` or `Volvo__Transport`. |
-| `VOLVO_PUBLIC_URL` | yes | The URL people reach the server at, such as `https://volvo.example.com`. Serve it at the root of a domain, over HTTPS. |
-| `VOLVO_API_KEY` | yes | Your application's VCC API key. |
-| `VOLVO_CLIENT_ID`, `VOLVO_CLIENT_SECRET` | yes | Your application's OAuth2 credentials. |
-| `VOLVO_ALLOWED_USERS` | * | Comma-separated Volvo ID user ids or email addresses that may sign in. |
-| `VOLVO_ALLOW_ALL_USERS` | * | `true` lets every Volvo ID user sign in. They only reach their own cars, but use your API key's quota. |
-| `VOLVO_DATA_PATH` | no | Folder for the database and the encryption keys. Defaults to `~/.volvo-ex30-mcp` (`/data` in the container). |
-| `VOLVO_RATE_LIMIT_PER_MINUTE` | no | Most MCP requests per user per minute. Defaults to 60. |
-| `VOLVO_SCOPES` | no | Space-separated scopes to ask for at sign-in. Must include `openid`; without `email`, only user ids work in `VOLVO_ALLOWED_USERS`. |
-| `VOLVO_AUTHORIZATION_ENDPOINT` | no | Volvo ID authorization endpoint. Defaults to `https://auth.volvocars.com/realms/volvocars/protocol/openid-connect/auth`. |
-| `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS` | no | Where the server listens. The container listens on port 8080. |
+| `Volvo:PublicUrl` | yes | The URL people reach the server at, such as `https://volvo.example.com`. Serve it at the root of a domain, over HTTPS. |
+| `Volvo:ApiKey` | yes | Your application's VCC API key. |
+| `Volvo:ClientId`, `Volvo:ClientSecret` | yes | Your application's OAuth2 credentials. |
+| `Volvo:AllowedUsers` | * | Volvo ID user ids (or email addresses, when `Volvo:Scopes` includes `email`) that may sign in. As environment variables: `Volvo__AllowedUsers__0`, `Volvo__AllowedUsers__1`, … |
+| `Volvo:AllowAllUsers` | * | `true` lets every Volvo ID user sign in. They only reach their own cars, but use your API key's quota. |
+| `Volvo:DataPath` | no | Folder for the database and the encryption keys. Defaults to `~/.volvo-mcp` (`/data` in the container). |
+| `Volvo:RequestsPerMinute` | no | Most MCP requests per user per minute. Defaults to 60. |
+| `Volvo:Scopes` | no | Space-separated scopes to ask for at sign-in. Must include `openid`. Add `email` to list email addresses in `Volvo:AllowedUsers`. |
+| `Volvo:VolvoIdIssuer` | no | Volvo ID's issuer. Defaults to `https://auth.volvocars.com/realms/volvocars`. |
+| `ASPNETCORE_URLS` or `ASPNETCORE_HTTP_PORTS` | no | Where the server listens (environment variables). The container listens on port 8080. |
 
 \* With neither set, nobody can sign in. To allow yourself, sign in once: the page that refuses you shows your user
-id. Add it to `VOLVO_ALLOWED_USERS` and restart.
+id. Add it to `Volvo:AllowedUsers` and restart.
 
-`VOLVO_ACCESS_TOKEN`, `VOLVO_REFRESH_TOKEN`, `VOLVO_VIN` and `VOLVO_WALLBOX_ID` are ignored over http. A tool called
-without a VIN uses the user's only car; with several, the user has to name one. Wallbox tools always need the EVSE ID.
+The stdio server's `Vin` and `WallboxId` do not apply over http: a tool called without a VIN uses the user's only car; with several, the user has to name one. Wallbox tools always need the EVSE ID.
 
 ### Run it with Docker
 
 ```bash
-docker build -t volvo-ex30-mcp .
+docker build -t volvo-mcp .
 ```
 
 ```bash
-docker run -d --name volvo-ex30-mcp -p 127.0.0.1:8080:8080 -v volvo-ex30-mcp:/data -e VOLVO_PUBLIC_URL=https://volvo.example.com -e VOLVO_API_KEY=... -e VOLVO_CLIENT_ID=... -e VOLVO_CLIENT_SECRET=... -e VOLVO_ALLOWED_USERS=... volvo-ex30-mcp
+docker run -d --name volvo-mcp -p 127.0.0.1:8080:8080 -v volvo-mcp:/data -v "$PWD/appsettings.json:/app/appsettings.json:ro" volvo-mcp
 ```
 
-Put a reverse proxy that terminates HTTPS in front of it (Caddy, nginx, Traefik or a cloud load balancer). `/healthz`
+This mounts your own `appsettings.json` over the one in the image. You can also leave it out and pass each setting
+as an environment variable instead, e.g. `-e Volvo__ApiKey=... -e Volvo__PublicUrl=https://volvo.example.com`.
+
+Put a reverse proxy that terminates HTTPS in front of it (Caddy, nginx, Traefik or a cloud load balancer). The server
+answers as `Volvo:PublicUrl` whatever address the proxy forwards to, so no forwarded headers are needed. `/healthz`
 answers `ok` for health checks. Then add `https://volvo.example.com/mcp` to your MCP client as a remote server (in
 Claude, as a custom connector); the client handles the sign-in.
 
@@ -131,6 +193,8 @@ Claude, as a custom connector); the client handles the sign-in.
 - **Keep `/data` safe.** It holds the database and the keys that decrypt the stored Volvo refresh tokens; the keys are
   not encrypted at rest. Back it up: without the keys, everyone has to sign in again.
 - **Run one instance.** Tokens are kept in a SQLite file and refreshes are coordinated in memory.
+- **Upgrading from a version before OpenIddict?** The database is now `volvo-mcp.db`; the old `server.db` is no longer
+  read and can be deleted. Clients connected before have to be removed and added again in each MCP client.
 - **Every connection needs the user's approval.** Each client registers itself, so the consent page is the only
   thing standing between a link someone sends you and their client getting access to your car: read it before you
   continue.
@@ -157,36 +221,65 @@ See [aka.ms/nuget/mcp/guide](https://aka.ms/nuget/mcp/guide) for the full guide.
 
 - Test the MCP server locally using the steps below.
 - Update the package metadata in the .csproj file, in particular the `<PackageId>`.
-- Update `.mcp/server.json` to declare your MCP server's inputs.
+- Update `Volvo.MCP.Stdio/.mcp/server.json` to declare your MCP server's inputs.
   - See [configuring inputs](https://aka.ms/nuget/mcp/guide/configuring-inputs) for more details.
-- Pack the project using `dotnet pack`.
+- Pack the project using `dotnet pack Volvo.MCP.Stdio`.
 
-The `bin/Release` directory will contain the package file (.nupkg), which can be [published to NuGet.org](https://learn.microsoft.com/nuget/nuget-org/publish-a-package).
+The `Volvo.MCP.Stdio/bin/Release` directory will contain the package file (.nupkg), which can be [published to NuGet.org](https://learn.microsoft.com/nuget/nuget-org/publish-a-package).
 
 ## Developing locally
 
-To test this MCP server from source code (locally) without using a built MCP server package, you can configure your IDE to run the project directly using `dotnet run`.
+To test this MCP server from source code (locally) without using a built MCP server package, you can configure your IDE to run the project directly using `dotnet run`. Put your settings in an `appsettings.Development.json` (git-ignored) next to the project's `appsettings.json`, or in user secrets, which both servers share; `DOTNET_ENVIRONMENT=Development` makes the server read them.
+
+Each server has a launch profile in Development for Rider, Visual Studio and `dotnet run`: `stdio` in `Volvo.MCP.Stdio`
+and `http` in `Volvo.MCP.Http` (`dotnet run --project Volvo.MCP.Http`, which listens on `http://localhost:5050`). MCP clients should not start the
+server through a launch profile: `dotnet run` then writes "Using launch settings from…" to stdout, which breaks the
+stdio protocol. Pass `--no-launch-profile` and set `DOTNET_ENVIRONMENT` yourself, as in the example below.
+
+**Claude Code** picks up the `.mcp.json` of the project folder you open it in. In `Volvo.MCP.Stdio` it starts the stdio
+server itself. In `Volvo.MCP.Http` it connects to the http server at `http://localhost:5050/mcp`, which Claude Code does
+not start: run the `http` launch profile first (or `dotnet run --project Volvo.MCP.Http`). Then open Claude Code in that folder, approve the `volvo` server, and run `/mcp` to
+sign in: your browser opens the consent page and then Volvo ID. The server needs these settings, in user secrets or
+`appsettings.Development.json`:
+
+```json
+{
+  "Volvo": {
+    "ApiKey": "<your VCC API key>",
+    "ClientId": "<your client id>",
+    "ClientSecret": "<your client secret>",
+    "PublicUrl": "http://localhost:5050",
+    "AllowedUsers": [ "<your Volvo ID user id>" ]
+  }
+}
+```
+
+Register `http://localhost:5050/oauth/volvo/callback` as a redirect URI of your Volvo application.
+
+To run the stdio server from source instead, for example in VS Code (`.vscode/mcp.json`) or Visual Studio, use:
 
 ```json
 {
   "servers": {
-    "Volvo.EX30.MCP": {
+    "Volvo.MCP": {
       "type": "stdio",
       "command": "dotnet",
       "args": [
         "run",
         "--project",
-        "<PATH TO PROJECT DIRECTORY>"
+        "<PATH TO THE REPOSITORY>/Volvo.MCP.Stdio",
+        "--no-launch-profile"
       ],
       "env": {
-        "VOLVO_API_KEY": "<your VCC API key>",
-        "VOLVO_ACCESS_TOKEN": "<your access token>",
-        "VOLVO_VIN": "<your VIN>"
+        "DOTNET_ENVIRONMENT": "Development"
       }
     }
   }
 }
 ```
+
+Sign in first with `dotnet run --project Volvo.MCP.Stdio -- login`, which uses the `stdio` launch profile and
+therefore the Development settings.
 
 Refer to the VS Code or Visual Studio documentation for more information on configuring and using MCP servers:
 
@@ -195,18 +288,28 @@ Refer to the VS Code or Visual Studio documentation for more information on conf
 
 ## Testing the MCP Server
 
-Once configured, ask your MCP client something like `Is my car locked?` or `How much charge does my EX30 have?`. It should call the matching tool on the `Volvo.EX30.MCP` server and show you the results.
+Once configured, ask your MCP client something like `Is my car locked?` or `How much charge does my EX30 have?`. It should call the matching tool on the `Volvo.MCP` server and show you the results.
+
+The repository has these projects:
+
+| Project | What it holds |
+| --- | --- |
+| `Volvo.MCP.Stdio` | The stdio server, packed as the `Volvo.MCP` dotnet tool. |
+| `Volvo.MCP.Http` | The http server: the sign-in with OpenIddict and its SQLite database. Built into the container image. |
+| `Volvo.MCP.Core` | What both servers share: the tools, picking the default vehicle, and refreshing Volvo ID tokens. |
+| `Volvo.Api` | A service per Volvo API (Connected Vehicle, Energy, Energy Device and Location) with its models. It knows nothing about MCP or sign-in; the servers register it with `AddVolvoApi()` and give it an `IVolvoTokenSource` for the access tokens. |
+| `tests/Volvo.MCP.Tests` | Tests for all of them. |
 
 The unit tests in `tests/` need no Volvo account; run them with:
 
 ```bash
-dotnet test Volvo.EX30.MCP.slnx
+dotnet test Volvo.MCP.slnx
 ```
 
 ## Publishing to NuGet.org
 
-1. Run `dotnet pack -c Release` to create the NuGet package
-2. Publish to NuGet.org with `dotnet nuget push bin/Release/*.nupkg --api-key <your-api-key> --source https://api.nuget.org/v3/index.json`
+1. Run `dotnet pack Volvo.MCP.Stdio -c Release` to create the NuGet package
+2. Publish to NuGet.org with `dotnet nuget push Volvo.MCP.Stdio/bin/Release/*.nupkg --api-key <your-api-key> --source https://api.nuget.org/v3/index.json`
 
 ## Using the MCP Server from NuGet.org
 
@@ -220,7 +323,7 @@ For both VS Code and Visual Studio, the configuration file uses the following se
 ```json
 {
   "servers": {
-    "Volvo.EX30.MCP": {
+    "Volvo.MCP": {
       "type": "stdio",
       "command": "dnx",
       "args": [

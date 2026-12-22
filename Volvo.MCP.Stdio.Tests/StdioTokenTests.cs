@@ -4,9 +4,9 @@ using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Time.Testing;
 using Volvo.MCP.Authentication;
 using Volvo.MCP.Hosting;
-using Volvo.MCP.Tests.Http;
+using Volvo.MCP.Http.Tests;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Stdio.Tests;
 
 /// <summary>The stdio server's Volvo access token: configured, or refreshed through Volvo ID with the configured refresh token.</summary>
 public sealed class StdioTokenTests : IDisposable

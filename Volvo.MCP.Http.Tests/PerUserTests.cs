@@ -1,6 +1,6 @@
 using System.Net;
 
-namespace Volvo.MCP.Tests.Http;
+namespace Volvo.MCP.Http.Tests;
 
 public sealed class PerUserTests
 {

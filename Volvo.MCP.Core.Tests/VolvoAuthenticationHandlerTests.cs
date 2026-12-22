@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.DependencyInjection;
 using Volvo.Api;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Core.Tests;
 
 public sealed class VolvoAuthenticationHandlerTests
 {

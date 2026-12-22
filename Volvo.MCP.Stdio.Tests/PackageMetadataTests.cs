@@ -7,7 +7,7 @@ using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 using Volvo.MCP.Hosting;
 
-namespace Volvo.MCP.Tests;
+namespace Volvo.MCP.Stdio.Tests;
 
 /// <summary>What NuGet.org, the MCP Registry and MCP clients are told about the stdio server agrees.</summary>
 public sealed class PackageMetadataTests
@@ -45,5 +45,5 @@ public sealed class PackageMetadataTests
     private static string RepositoryFile(params string[] path) => Path.Combine([RepositoryRoot(), .. path]);
 
     private static string RepositoryRoot([CallerFilePath] string thisFile = "") =>
-        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, "..", ".."));
+        Path.GetFullPath(Path.Combine(Path.GetDirectoryName(thisFile)!, ".."));
 }

@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
-namespace Volvo.MCP.Tests.Http;
+namespace Volvo.MCP.Http.Tests;
 
 /// <summary>
 /// Stands in for Volvo ID (discovery, keys and token endpoint) and the Volvo APIs. A sign-in code

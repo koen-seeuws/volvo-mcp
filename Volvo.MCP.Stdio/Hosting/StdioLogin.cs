@@ -98,7 +98,7 @@ internal static class StdioLogin
                 return 1;
             }
 
-            await store.SaveAsync(ConfiguredVolvoUserContext.Id, result.RefreshToken, cancellationToken);
+            store.Save(result.RefreshToken);
             var who = result.Principal.FindFirst(Claims.Email)?.Value ?? result.Principal.FindFirst(Claims.Subject)?.Value;
             await output.WriteLineAsync($"Signed in{(who is null ? "" : $" as {who}")}. The refresh token is kept in {store.CachePath}.");
             return 0;

@@ -19,7 +19,7 @@ namespace Volvo.MCP.Authentication;
 internal sealed class ConfiguredRefreshTokenStore(
     IOptions<VolvoOptions> volvo,
     IOptions<VolvoStdioOptions> options,
-    ILogger<ConfiguredRefreshTokenStore> logger) : IVolvoRefreshTokenStore
+    ILogger<ConfiguredRefreshTokenStore> logger) : IVolvoTokenStore
 {
     private readonly VolvoStdioOptions _settings = options.Value;
     private string? _latest;
@@ -28,17 +28,19 @@ internal sealed class ConfiguredRefreshTokenStore(
 
     private string? RefreshToken => _latest ??= ReadCache() ?? _settings.RefreshToken;
 
-    public Task<string?> GetAsync(string userId, CancellationToken cancellationToken) =>
-        Task.FromResult(CanRefresh ? RefreshToken : null);
+    public Task<IStoredVolvoTokens> LockAsync(string userId, CancellationToken cancellationToken) =>
+        Task.FromResult<IStoredVolvoTokens>(new StoredTokens(this));
 
-    public Task SaveAsync(string userId, string refreshToken, CancellationToken cancellationToken)
+    /// <summary>Keeps the refresh token of a sign-in, or the one Volvo ID rotated it to.</summary>
+    public void Save(string refreshToken)
     {
+        if (refreshToken == _latest)
+            return;
         _latest = refreshToken;
         WriteCache(refreshToken);
-        return Task.CompletedTask;
     }
 
-    public Task<VolvoAuthenticationException> SignInEndedAsync(string userId, CancellationToken cancellationToken)
+    private VolvoAuthenticationException SignInEnded()
     {
         var message =
             CanRefresh ? $"Volvo ID no longer accepts the refresh token. Sign in again: run '{LoginCommand}' (or update Volvo:RefreshToken)." :
@@ -47,13 +49,13 @@ internal sealed class ConfiguredRefreshTokenStore(
 
         // Read the token cache again next time: a login in another terminal may have replaced the refresh token.
         _latest = null;
-        return Task.FromResult(new VolvoAuthenticationException(message));
+        return new VolvoAuthenticationException(message);
     }
 
     /// <summary>How to sign in, for the messages that ask for it.</summary>
     public const string LoginCommand = "Volvo.MCP.Stdio login";
 
-    /// <summary>Where <see cref="SaveAsync"/> keeps the refresh token, or <see langword="null"/> when only in memory.</summary>
+    /// <summary>Where <see cref="Save"/> keeps the refresh token, or <see langword="null"/> when only in memory.</summary>
     public string? CachePath => string.IsNullOrEmpty(_settings.TokenCachePath) ? null : _settings.TokenCachePath;
 
     private string? ReadCache()
@@ -98,6 +100,24 @@ internal sealed class ConfiguredRefreshTokenStore(
     }
 
     private static string Hash(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
+
+    /// <summary>The one user's tokens. The access token stays in <see cref="VolvoTokenSource"/>: no other server uses it.</summary>
+    private sealed class StoredTokens(ConfiguredRefreshTokenStore store) : IStoredVolvoTokens
+    {
+        public string? RefreshToken => store.CanRefresh ? store.RefreshToken : null;
+
+        public VolvoAccessToken? AccessToken => null;
+
+        public Task SaveAsync(string refreshToken, VolvoAccessToken accessToken, CancellationToken cancellationToken)
+        {
+            store.Save(refreshToken);
+            return Task.CompletedTask;
+        }
+
+        public Task<VolvoAuthenticationException> SignInEndedAsync(CancellationToken cancellationToken) => Task.FromResult(store.SignInEnded());
+
+        public ValueTask DisposeAsync() => default;
+    }
 
     /// <param name="SeedHash">Hash of the refresh token configured when this one was kept, if any.</param>
     private sealed record TokenCache(string? SeedHash, string RefreshToken);

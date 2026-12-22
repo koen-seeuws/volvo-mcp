@@ -8,9 +8,9 @@ using Volvo.MCP.OAuth;
 
 #nullable disable
 
-namespace Volvo.MCP.OAuth.Migrations
+namespace Volvo.MCP.OAuth.Migrations.Sqlite
 {
-    [DbContext(typeof(ServerDbContext))]
+    [DbContext(typeof(SqliteServerDbContext))]
     [Migration("20261211094532_Initial")]
     partial class Initial
     {

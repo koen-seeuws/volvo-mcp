@@ -9,13 +9,16 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http;
 using Volvo.MCP.Hosting;
 
 namespace Volvo.MCP.Http.Tests;
 
-/// <summary>Runs the http server in memory against <see cref="FakeVolvo"/>, and walks through the sign-in like a browser would.</summary>
+/// <summary>
+/// Runs the http server in memory against <see cref="FakeVolvo"/>, and walks through the sign-in like a browser would.
+/// </summary>
 internal sealed partial class HttpServerHarness : IAsyncDisposable
 {
     public const string PublicUrl = "https://volvo.test";
@@ -23,7 +26,7 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
 
     private readonly string _dataPath = Path.Combine(Path.GetTempPath(), "volvo-mcp-tests", Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string> _cookies = new();
-    private WebApplication _app = null!;
+    private WebApplication[] _servers = [];
 
     public FakeVolvo Volvo { get; } = new();
 
@@ -33,13 +36,25 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
     /// <summary>A client of the server; it does not follow redirects.</summary>
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<HttpServerHarness> StartAsync(params string[] extraArgs)
+    /// <summary>Starts one server in Development, with a SQLite database of its own.</summary>
+    public static Task<HttpServerHarness> StartAsync(params string[] extraArgs)
     {
         var harness = new HttpServerHarness();
+        return harness.StartAsync(1, ["--environment=Development", $"--Volvo:DataPath={harness._dataPath}", .. extraArgs]);
+    }
+
+    /// <summary>
+    /// Starts several servers at once on the same PostgreSQL database. <see cref="Client"/> sends each request to the next
+    /// server, like a load balancer.
+    /// </summary>
+    public static Task<HttpServerHarness> StartOnPostgresAsync(string connectionString, int servers = 2) =>
+        new HttpServerHarness().StartAsync(servers, ["--environment=Production", $"--Volvo:ConnectionString={connectionString}"]);
+
+    private async Task<HttpServerHarness> StartAsync(int servers, string[] extraArgs)
+    {
         string[] args =
         [
             $"--Volvo:PublicUrl={PublicUrl}",
-            $"--Volvo:DataPath={harness._dataPath}",
             "--Volvo:ApiKey=api-key",
             "--Volvo:ClientId=volvo-client",
             "--Volvo:ClientSecret=volvo-secret",
@@ -53,23 +68,33 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
             .. extraArgs,
         ];
 
+        _servers = [.. Enumerable.Range(0, servers).Select(_ => Build(args))];
+        await Task.WhenAll(_servers.Select(server => server.StartAsync()));
+        Client = new HttpClient(new LoadBalancer([.. _servers.Select(server => server.GetTestServer().CreateHandler())]))
+        {
+            BaseAddress = new Uri(PublicUrl),
+        };
+        return this;
+    }
+
+    private WebApplication Build(string[] args)
+    {
         var builder = HttpServer.CreateBuilder(args);
+        // The developer's own settings, which Development reads, stay out of the tests.
+        foreach (var source in builder.Configuration.Sources.OfType<JsonConfigurationSource>().Where(s => s.Path == "appsettings.Development.json").ToList())
+            builder.Configuration.Sources.Remove(source);
         builder.WebHost.UseTestServer();
         // After OpenIddict's own HTTP client setup, so its requests to Volvo ID reach the fake too.
         builder.Services.PostConfigureAll<HttpClientFactoryOptions>(options =>
-            options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = harness.Volvo));
-
-        harness._app = HttpServer.Build(builder);
-        await harness._app.StartAsync();
-        harness.Client = harness._app.GetTestClient();
-        harness.Client.BaseAddress = new Uri(PublicUrl);
-        return harness;
+            options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = Volvo));
+        return HttpServer.Build(builder);
     }
 
     public async ValueTask DisposeAsync()
     {
         Client.Dispose();
-        await _app.DisposeAsync();
+        foreach (var server in _servers)
+            await server.DisposeAsync();
         if (Directory.Exists(_dataPath))
             Directory.Delete(_dataPath, recursive: true);
     }
@@ -239,6 +264,16 @@ internal sealed partial class HttpServerHarness : IAsyncDisposable
         }
 
         return response;
+    }
+
+    /// <summary>Sends each request to the next server.</summary>
+    private sealed class LoadBalancer(HttpMessageHandler[] servers) : HttpMessageHandler
+    {
+        private readonly HttpMessageInvoker[] _servers = [.. servers.Select(server => new HttpMessageInvoker(server))];
+        private int _next = -1;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            _servers[Interlocked.Increment(ref _next) % _servers.Length].SendAsync(request, cancellationToken);
     }
 
     private static StringContent Json(object value) => new(JsonSerializer.Serialize(value), Encoding.UTF8, "application/json");

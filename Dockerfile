@@ -20,14 +20,10 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:10.0
 WORKDIR /app
 COPY --from=build /app/Volvo.MCP.Http /app/appsettings.json ./
 
-# The database and the data protection keys live in /data: keep it on a volume and back it up.
-RUN mkdir /data && chown "$APP_UID" /data
-VOLUME /data
-
-# Everything else comes from appsettings.json: mount your own over /app/appsettings.json,
+# The container keeps nothing itself: everything is in the PostgreSQL database of Volvo:ConnectionString.
+# Settings come from appsettings.json: mount your own over /app/appsettings.json,
 # or override single settings with environment variables such as Volvo__ApiKey.
-ENV Volvo__DataPath=/data \
-    ASPNETCORE_HTTP_PORTS=8080
+ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 
 USER $APP_UID

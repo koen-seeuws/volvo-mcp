@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace Volvo.MCP.OAuth.Migrations
+namespace Volvo.MCP.OAuth.Migrations.Sqlite
 {
     /// <inheritdoc />
     public partial class Initial : Migration

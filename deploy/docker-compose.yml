@@ -1,0 +1,77 @@
+# The Volvo MCP http server with its PostgreSQL database, for a Portainer stack (or `docker compose up -d`).
+# The same file runs both environments as two stacks; set the variables below as each stack's environment variables
+# in Portainer (or in a .env file next to this one).
+#
+#                         production (default)       test
+#   STACK_NAME            volvo-mcp                  volvo-mcp-test
+#   IMAGE_TAG             latest                     test
+#   DATA_DIR              /opt/stacks/volvo-mcp      /opt/stacks/volvo-mcp-test
+#   TUNNEL_ALIAS          volvo-mcp                  volvo-mcp-test
+#
+#   POSTGRES_PASSWORD     required; letters and digits only (it goes into a connection string)
+#   PUBLIC_BASE_URL       required; the address people reach the server at, e.g. https://volvo.example.com
+#   VOLVO_API_KEY, VOLVO_CLIENT_ID, VOLVO_CLIENT_SECRET   required; from your Volvo application
+#   ALLOWED_USER_1 to ALLOWED_USER_5   Volvo ID user ids that may sign in; the page that refuses someone shows theirs
+#   ALLOW_ALL_USERS       true lets every Volvo ID user sign in, using your API key's quota (default false)
+#   STACK_NAME            the stack's name, which keeps the environments' containers and networks apart; use the
+#                         same name as the Portainer stack
+#   TUNNEL_NETWORK        the Docker network of your cloudflared tunnel (default cloudflared); it must already exist
+#   TUNNEL_ALIAS          the server's name on that network; the tunnel points at http://<TUNNEL_ALIAS>:8080
+#   DATA_DIR              folder on the server for the stack's data; must be an absolute path: the database lives in
+#                         its postgres subfolder
+#   IMAGE_TAG             latest = the newest version tag, test = the newest merge to main, or a version like 1.2.0
+
+name: ${STACK_NAME:-volvo-mcp}
+
+services:
+  app:
+    image: ghcr.io/koen-seeuws/volvo-mcp:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # No ports on the server: the app is only reachable through the Cloudflare Tunnel.
+    networks:
+      default:
+      tunnel:
+        # Point the tunnel's public hostname at http://<TUNNEL_ALIAS>:8080; unique per environment.
+        aliases: ["${TUNNEL_ALIAS:-volvo-mcp}"]
+    environment:
+      Volvo__ConnectionString: "Host=db;Database=volvo_mcp;Username=volvo_mcp;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+      # Trust X-Forwarded-For from cloudflared, so sign-in requests are limited per visitor instead of all together.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Volvo__PublicUrl: "${PUBLIC_BASE_URL:?Set PUBLIC_BASE_URL}"
+      Volvo__ApiKey: "${VOLVO_API_KEY:?Set VOLVO_API_KEY}"
+      Volvo__ClientId: "${VOLVO_CLIENT_ID:?Set VOLVO_CLIENT_ID}"
+      Volvo__ClientSecret: "${VOLVO_CLIENT_SECRET:?Set VOLVO_CLIENT_SECRET}"
+      # The image's appsettings.json lets everyone sign in; here that has to be switched on.
+      Volvo__AllowAllUsers: "${ALLOW_ALL_USERS:-false}"
+      Volvo__AllowedUsers__0: "${ALLOWED_USER_1:-}"
+      Volvo__AllowedUsers__1: "${ALLOWED_USER_2:-}"
+      Volvo__AllowedUsers__2: "${ALLOWED_USER_3:-}"
+      Volvo__AllowedUsers__3: "${ALLOWED_USER_4:-}"
+      Volvo__AllowedUsers__4: "${ALLOWED_USER_5:-}"
+
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: volvo_mcp
+      POSTGRES_USER: volvo_mcp
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}"
+    volumes:
+      # A folder on the server (created on first start), so it's backed up with the rest of /opt/stacks.
+      - ${DATA_DIR:-/opt/stacks/volvo-mcp}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U volvo_mcp -d volvo_mcp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  # The stack's own network: the database is only reachable from the app.
+  default:
+  # Created by your cloudflared stack; this stack only joins it.
+  tunnel:
+    external: true
+    name: ${TUNNEL_NETWORK:-cloudflared}

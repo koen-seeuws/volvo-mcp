@@ -233,6 +233,10 @@ The server needs an empty PostgreSQL database and a user that may create tables 
 tables when it starts. Two messages in the log are harmless: a failed query for `__EFMigrationsHistory` the first time,
 and `Cannot load library libgssapi_krb5.so.2`, which is only needed to sign in to PostgreSQL with Kerberos.
 
+GitHub Actions publishes the image to the GitHub Container Registry as `ghcr.io/koen-seeuws/volvo-mcp`. To run it with
+its own PostgreSQL database behind a Cloudflare Tunnel, use the Docker Compose file in
+[`deploy`](https://github.com/koen-seeuws/volvo-mcp/blob/main/deploy/README.md). Or build and run it yourself:
+
 ```bash
 docker build -t volvo-mcp .
 ```

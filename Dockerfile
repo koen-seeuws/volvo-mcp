@@ -1,8 +1,10 @@
 # The http server (Volvo.MCP.Http): a hosted server where every user signs in with their own Volvo ID.
 # Build:  docker build -t volvo-mcp .
-# Run:    see "Hosting the server for several users" in README.md.
+# Run:    see "Hosting the server for several users" in README.md, or deploy/README.md for the published image.
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+# The SDK runs on the build machine's own architecture and cross-publishes for the target one (amd64 or arm64),
+# so multi-architecture images build without emulation.
+FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG TARGETARCH
 WORKDIR /src
 

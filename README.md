@@ -349,14 +349,21 @@ The repository has these projects:
 | `Volvo.MCP.Http` | The http server: the sign-in with OpenIddict and its database (PostgreSQL, or SQLite in Development). Built into the container image. |
 | `Volvo.MCP.Core` | What both servers share: the tools, picking the default vehicle, and refreshing Volvo ID tokens. |
 | `Volvo.Api` | A service per Volvo API (Connected Vehicle, Energy, Energy Device and Location) with its models. It knows nothing about MCP or sign-in; the servers register it with `AddVolvoApi()` and give it an `IVolvoTokenSource` for the access tokens. |
-| `Volvo.MCP.Stdio.Tests`, `Volvo.MCP.Http.Tests` | Tests for each server, against the same stand-in for Volvo ID and the Volvo APIs. |
-| `Volvo.MCP.Core.Tests` | Tests for what the servers share: `Volvo.MCP.Core` and `Volvo.Api`. |
+| `Volvo.MCP.Stdio.Tests` | Unit tests for the parts of the stdio server. |
+| `Volvo.MCP.Http.Tests` | Unit tests for the parts of the http server, and in `Integration` tests that run the whole server in memory and sign in like a browser would, against a stand-in for Volvo ID and the Volvo APIs. |
+| `Volvo.MCP.Core.Tests` | Unit tests for what the servers share: `Volvo.MCP.Core` and `Volvo.Api`. |
 
 The tests need no Volvo account. Those for PostgreSQL start it in Docker, and are skipped when Docker is not running.
 Run them with:
 
 ```bash
 dotnet test Volvo.MCP.slnx
+```
+
+Or leave out the slower integration tests:
+
+```bash
+dotnet test Volvo.MCP.slnx --filter "FullyQualifiedName!~Tests.Integration"
 ```
 
 ## Publishing the stdio server

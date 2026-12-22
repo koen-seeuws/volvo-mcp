@@ -120,7 +120,7 @@ internal static class AuthorizationServer
             registration.RedirectUri = callback;
             registration.Scopes.UnionWith(server.Value.Scopes.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         });
-        // Requests arrive as the public URL (see HttpServer.Build): only a server whose public URL is http, such as one
+        // Requests arrive as the public URL (see Program.cs): only a server whose public URL is http, such as one
         // on localhost, is let off the HTTPS requirement.
         services.AddOptions<OpenIddictServerAspNetCoreOptions>().Configure<IOptions<VolvoHttpOptions>>((options, server) =>
             options.DisableTransportSecurityRequirement = !server.Value.UsesHttps);

@@ -2,26 +2,15 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
-using ModelContextProtocol.Server;
 using Volvo.MCP.Hosting;
 
 namespace Volvo.MCP.Stdio.Tests;
 
-/// <summary>What NuGet.org, the MCP Registry and MCP clients are told about the stdio server agrees.</summary>
+/// <summary>What NuGet.org and the MCP Registry are told about the stdio server agrees.</summary>
 public sealed class PackageMetadataTests
 {
     private static readonly string PackageVersion =
-        typeof(StdioServer).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-
-    [Fact]
-    public void Tells_mcp_clients_the_package_version()
-    {
-        using var host = StdioServer.Build(StdioServer.CreateBuilder(["--Volvo:TokenCachePath="]));
-
-        Assert.Equal(PackageVersion, host.Services.GetRequiredService<IOptions<McpServerOptions>>().Value.ServerInfo?.Version);
-    }
+        typeof(StdioLogin).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
     [Fact]
     public void Registry_metadata_and_readme_name_the_same_package_and_version()

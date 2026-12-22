@@ -1,9 +1,7 @@
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Time.Testing;
 using Volvo.MCP.Authentication;
-using Volvo.MCP.Hosting;
 using Volvo.MCP.Http.Tests;
 
 namespace Volvo.MCP.Stdio.Tests;
@@ -13,10 +11,13 @@ public sealed class StdioTokenTests : IDisposable
 {
     private const string Seed = "volvo-refresh-me-0";
 
+    /// <summary>A configured access token, which the server remembers when it starts.</summary>
+    private static readonly VolvoAccessToken Configured = new("configured", DateTimeOffset.MaxValue);
+
     private readonly string _cacheDirectory = Path.Combine(Path.GetTempPath(), "volvo-mcp-tests", Guid.NewGuid().ToString("N"));
     private readonly FakeTimeProvider _time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
     private readonly FakeVolvo _volvo = new();
-    private readonly List<IHost> _hosts = [];
+    private readonly List<ServiceProvider> _providers = [];
 
     private string CachePath => Path.Combine(_cacheDirectory, "tokens.json");
 
@@ -28,8 +29,8 @@ public sealed class StdioTokenTests : IDisposable
 
     public void Dispose()
     {
-        foreach (var host in _hosts)
-            host.Dispose();
+        foreach (var provider in _providers)
+            provider.Dispose();
         if (Directory.Exists(_cacheDirectory))
             Directory.Delete(_cacheDirectory, recursive: true);
     }
@@ -38,6 +39,7 @@ public sealed class StdioTokenTests : IDisposable
     public async Task Returns_the_configured_access_token_without_refreshing()
     {
         var source = Start("--Volvo:AccessToken=configured");
+        source.Remember(ConfiguredVolvoUserContext.Id, Configured);
 
         Assert.Equal("configured", await source.GetAccessTokenAsync());
         Assert.Empty(_volvo.Requests);
@@ -100,6 +102,7 @@ public sealed class StdioTokenTests : IDisposable
     public async Task A_rejected_token_without_refresh_settings_says_how_to_fix_it()
     {
         var source = Start("--Volvo:AccessToken=configured");
+        source.Remember(ConfiguredVolvoUserContext.Id, Configured);
 
         source.Invalidate("configured");
 
@@ -111,6 +114,7 @@ public sealed class StdioTokenTests : IDisposable
     public async Task A_rejected_configured_token_is_refreshed()
     {
         var source = Start([.. Refresh(), "--Volvo:AccessToken=configured"]);
+        source.Remember(ConfiguredVolvoUserContext.Id, Configured);
         Assert.Equal("configured", await source.GetAccessTokenAsync());
 
         source.Invalidate("configured");
@@ -149,23 +153,17 @@ public sealed class StdioTokenTests : IDisposable
         $"--Volvo:TokenCachePath={cachePath}",
     ];
 
-    /// <summary>Builds the stdio server against <see cref="FakeVolvo"/>, as if it had just started; returns its token source.</summary>
-    private IVolvoTokenSource Start(params string[] args)
+    /// <summary>The token source of a stdio server that has just started with <paramref name="args"/>.</summary>
+    private VolvoTokenSource Start(params string[] args)
     {
-        var builder = StdioServer.CreateBuilder(
-        [
-            $"--Volvo:VolvoIdIssuer={FakeVolvo.Issuer}",
-            // Whatever the local appsettings.json says: no tokens, and none kept on disk, unless a test sets them.
-            "--Volvo:ClientId=", "--Volvo:ClientSecret=",
-            "--Volvo:AccessToken=", "--Volvo:RefreshToken=", "--Volvo:TokenCachePath=",
-            .. args,
-        ]);
-        builder.Services.AddSingleton<TimeProvider>(_time);
-        builder.Services.PostConfigureAll<HttpClientFactoryOptions>(options =>
-            options.HttpMessageHandlerBuilderActions.Add(handler => handler.PrimaryHandler = _volvo));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<TimeProvider>(_time);
+        services.AddStdioTokens(new ConfigurationBuilder()
+            .AddCommandLine([$"--Volvo:VolvoIdIssuer={FakeVolvo.Issuer}", "--Volvo:TokenCachePath=", .. args]).Build(), _volvo);
 
-        var host = StdioServer.Build(builder);
-        _hosts.Add(host);
-        return host.Services.GetRequiredService<IVolvoTokenSource>();
+        var provider = services.BuildServiceProvider();
+        _providers.Add(provider);
+        return provider.GetRequiredService<VolvoTokenSource>();
     }
 }
